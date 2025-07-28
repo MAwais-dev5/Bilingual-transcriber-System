@@ -1,0 +1,1809 @@
+#!/usr/bin/env python3
+"""
+National Assembly of Pakistan - Bilingual Transcription System
+Desktop Application with Automated Dependencies Installation
+
+Author: Karan Kumar
+Version: 1.0
+Description: Complete desktop transcription system with beautiful GUI
+"""
+
+import sys
+import os
+import subprocess
+import threading
+import tkinter as tk
+from tkinter import ttk, filedialog, messagebox, scrolledtext
+from tkinter import font as tkfont
+from pathlib import Path
+import tempfile
+import datetime
+import json
+import traceback
+import ffmpeg
+
+# Import core modules
+try:
+    import whisper
+    import numpy as np
+    import librosa
+    import soundfile as sf
+    from pydub import AudioSegment
+    import noisereduce as nr
+    from docx import Document
+    from googletrans import Translator
+    googletrans = True
+except ImportError as e:
+    print(f"Some modules not available: {e}")
+    whisper = None
+    np = None
+    librosa = None
+    sf = None
+    AudioSegment = None
+    nr = None
+    Document = None
+    Translator = None
+    googletrans = False
+
+# ================================================================
+# SECTION 1: DEPENDENCY MANAGEMENT
+# ================================================================
+
+class DependencyInstaller:
+    """Handle installation of required and optional packages"""
+
+    REQUIRED_PACKAGES = [
+        'soundfile',
+        'numpy',
+        'ffmpeg-python',
+        'googletrans==4.0.0rc1'
+    ]
+    
+    OPTIONAL_PACKAGES = [
+        'pyannote.audio',
+        'resemblyzer'
+    ]
+    
+    def __init__(self, progress_callback=None):
+        self.progress_callback = progress_callback
+        self.installed_packages = set()
+    
+    def log_progress(self, message):
+        """Log progress message"""
+        if self.progress_callback:
+            self.progress_callback(message)
+        print(message)
+    
+    def check_package(self, package_name):
+        """Check if a package is installed"""
+        try:
+            # Special case for ffmpeg-python
+            if package_name == "ffmpeg-python":
+                import ffmpeg
+            else:
+                __import__(package_name.replace('-', '_'))
+            return True
+        except ImportError:
+            return False
+    
+    def install_package(self, package_name):
+        """Install a single package"""
+        try:
+            self.log_progress(f"Installing {package_name}...")
+            subprocess.check_call([
+                sys.executable, "-m", "pip", "install", package_name, "--quiet"
+            ])
+            self.installed_packages.add(package_name)
+            self.log_progress(f"✅ {package_name} installed successfully")
+            return True
+        except subprocess.CalledProcessError as e:
+            self.log_progress(f"❌ Failed to install {package_name}: {str(e)}")
+            return False
+    
+    def install_all_dependencies(self):
+        """Install all required dependencies"""
+        self.log_progress("🔧 Checking and installing dependencies...")
+        
+        success_count = 0
+        total_packages = len(self.REQUIRED_PACKAGES)
+        
+        for i, package in enumerate(self.REQUIRED_PACKAGES):
+            if self.progress_callback:
+                progress = (i / total_packages) * 100
+                self.progress_callback(f"Installing dependencies... {progress:.0f}%")
+            
+            if not self.check_package(package):
+                if self.install_package(package):
+                    success_count += 1
+            else:
+                self.log_progress(f"✅ {package} already installed")
+                success_count += 1
+        
+        # Try to install optional packages
+        for package in self.OPTIONAL_PACKAGES:
+            if not self.check_package(package):
+                self.install_package(package)
+        
+        if success_count == total_packages:
+            self.log_progress("✅ All required dependencies installed successfully!")
+            return True
+        else:
+            self.log_progress(f"⚠️ {total_packages - success_count} packages failed to install")
+            return False
+
+# ================================================================
+# SECTION 2: IMPORT CORE MODULES (AFTER INSTALLATION)
+# ================================================================
+
+def import_core_modules():
+    """Import core modules after installation"""
+    global whisper, np, librosa, sf, AudioSegment, nr, Document, ffmpeg, googletrans
+    try:
+        import whisper
+        import numpy as np
+        import librosa
+        import soundfile as sf
+        from pydub import AudioSegment
+        import noisereduce as nr
+        from docx import Document
+        import ffmpeg
+        # Translation modules
+        try:
+            from googletrans import Translator
+            googletrans = True
+        except ImportError:
+            googletrans = False
+        return True
+    except ImportError as e:
+        print(f"Failed to import modules: {e}")
+        traceback.print_exc()
+        return False
+
+# ================================================================
+# SECTION 3: TRANSCRIPTION CORE CLASSES
+# ================================================================
+
+class AudioPreprocessor:
+    """Handle audio/video preprocessing for transcription"""
+
+    def __init__(self):
+        self.supported_video_formats = ['.mp4', '.avi', '.mov', '.mkv', '.wmv', '.flv']
+        self.supported_audio_formats = ['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.flac']
+
+    def extract_audio_from_video(self, video_path, output_path=None):
+        """Extract audio from video file using ffmpeg-python"""
+        try:
+            if output_path is None:
+                output_path = video_path.rsplit('.', 1)[0] + '_extracted.wav'
+            (
+                ffmpeg
+                .input(video_path)
+                .output(output_path, acodec='pcm_s16le', ac=1, ar='16000')
+                .run(overwrite_output=True, quiet=True)
+            )
+            return output_path
+        except Exception as e:
+            raise Exception(f"Error extracting audio from video with ffmpeg: {str(e)}")
+
+    def convert_to_wav(self, audio_path, target_sr=16000):
+        """Convert audio to WAV format with target sample rate"""
+        try:
+            audio = AudioSegment.from_file(audio_path)
+            audio = audio.set_channels(1)
+            audio = audio.set_frame_rate(target_sr)
+            
+            output_path = audio_path.rsplit('.', 1)[0] + '_processed.wav'
+            audio.export(output_path, format="wav")
+            
+            return output_path
+        except Exception as e:
+            raise Exception(f"Error converting audio: {str(e)}")
+
+    def reduce_noise(self, audio_path):
+        """Apply noise reduction to audio"""
+        try:
+            data, rate = librosa.load(audio_path, sr=None)
+            reduced_noise = nr.reduce_noise(y=data, sr=rate)
+            
+            output_path = audio_path.rsplit('.', 1)[0] + '_denoised.wav'
+            sf.write(output_path, reduced_noise, rate)
+            
+            return output_path
+        except Exception as e:
+            print(f"Warning: Noise reduction failed: {str(e)}")
+            return audio_path
+
+    def normalize_audio(self, audio_path):
+        """Normalize audio levels"""
+        try:
+            audio = AudioSegment.from_wav(audio_path)
+            normalized_audio = audio.apply_gain(-20 - audio.dBFS)
+            
+            output_path = audio_path.rsplit('.', 1)[0] + '_normalized.wav'
+            normalized_audio.export(output_path, format="wav")
+            
+            return output_path
+        except Exception as e:
+            print(f"Warning: Audio normalization failed: {str(e)}")
+            return audio_path
+
+    def process_file(self, file_path, apply_noise_reduction=True, normalize=True, progress_callback=None):
+        """Complete preprocessing pipeline"""
+        try:
+            file_ext = Path(file_path).suffix.lower()
+            processed_path = file_path
+
+            if progress_callback:
+                progress_callback("📹 Extracting audio from video..." if file_ext in self.supported_video_formats else "🔄 Processing audio...")
+
+            # Extract audio from video if needed
+            if file_ext in self.supported_video_formats:
+                processed_path = self.extract_audio_from_video(file_path)
+
+            if progress_callback:
+                progress_callback("🔄 Converting to WAV format...")
+            processed_path = self.convert_to_wav(processed_path)
+
+            # Apply noise reduction
+            if apply_noise_reduction:
+                if progress_callback:
+                    progress_callback("🔇 Applying noise reduction...")
+                processed_path = self.reduce_noise(processed_path)
+
+            # Normalize audio
+            if normalize:
+                if progress_callback:
+                    progress_callback("📊 Normalizing audio levels...")
+                processed_path = self.normalize_audio(processed_path)
+
+            if progress_callback:
+                progress_callback("✅ Audio preprocessing completed!")
+            
+            return processed_path
+
+        except Exception as e:
+            raise Exception(f"Preprocessing failed: {str(e)}")
+
+
+class TranscriptionEngine:
+    """Handle transcription using Whisper model"""
+
+    def __init__(self, model_size="medium", progress_callback=None):
+        self.model_size = model_size
+        self.model = None
+        self.progress_callback = progress_callback
+        self.load_model()
+
+    def load_model(self):
+        """Load Whisper model"""
+        try:
+            if self.progress_callback:
+                self.progress_callback(f"🤖 Loading Whisper {self.model_size} model...")
+            
+            self.model = whisper.load_model(self.model_size)
+            
+            if self.progress_callback:
+                self.progress_callback("✅ Model loaded successfully!")
+        except Exception as e:
+            raise Exception(f"Failed to load Whisper model: {str(e)}")
+
+    def transcribe_audio(self, audio_path, language=None, task="transcribe"):
+        """Transcribe audio file using Whisper"""
+        try:
+            if self.progress_callback:
+                self.progress_callback("🎤 Starting transcription...")
+
+            print(f"Transcribing audio file: {audio_path}")
+            print(f"Language: {language}, Task: {task}")
+
+            options = {
+                "task": task,
+                "fp16": False,
+                "verbose": False
+            }
+
+            if language:
+                options["language"] = language
+
+            result = self.model.transcribe(audio_path, **options)
+            
+            print(f"Whisper result: {result}")
+            print(f"Result text: {result.get('text', 'NO TEXT')}")
+            print(f"Result segments: {len(result.get('segments', []))}")
+            print(f"Detected language: {result.get('language', 'unknown')}")
+
+            if self.progress_callback:
+                self.progress_callback("✅ Transcription completed!")
+            
+            return result
+
+        except Exception as e:
+            print(f"Transcription error: {str(e)}")
+            raise Exception(f"Transcription failed: {str(e)}")
+
+    def get_segments_with_timestamps(self, result):
+        """Extract segments with timestamps"""
+        segments = []
+        print(f"Processing segments from result: {result}")
+        
+        for segment in result.get('segments', []):
+            segments.append({
+                'start': segment['start'],
+                'end': segment['end'],
+                'text': segment['text'].strip()
+            })
+        
+        print(f"Extracted {len(segments)} segments")
+        if segments:
+            print(f"First segment: {segments[0]}")
+        
+        return segments
+
+
+class TranslationEngine:
+    """Handle text translation between Urdu and English"""
+
+    def __init__(self, progress_callback=None):
+        self.translator = None
+        self.progress_callback = progress_callback
+        self.load_translator()
+
+    def load_translator(self):
+        """Load Google Translate translator"""
+        try:
+            if self.progress_callback:
+                self.progress_callback("🌐 Loading translation engine...")
+            
+            from googletrans import Translator
+            self.translator = Translator()
+            
+            if self.progress_callback:
+                self.progress_callback("✅ Translation engine loaded!")
+        except Exception as e:
+            raise Exception(f"Failed to load translation engine: {str(e)}")
+
+    def detect_language(self, text):
+        """Detect the language of the text"""
+        try:
+            if not self.translator:
+                return "unknown"
+            
+            result = self.translator.detect(text)
+            return result.lang
+        except Exception as e:
+            print(f"Language detection failed: {str(e)}")
+            return "unknown"
+
+    def translate_text(self, text, target_language="en", source_language=None):
+        """Translate text to target language"""
+        try:
+            if not self.translator:
+                raise Exception("Translation engine not loaded")
+            
+            if self.progress_callback:
+                self.progress_callback(f"🔄 Translating to {target_language}...")
+            
+            # Translate the text
+            result = self.translator.translate(
+                text, 
+                dest=target_language, 
+                src=source_language
+            )
+            
+            if self.progress_callback:
+                self.progress_callback("✅ Translation completed!")
+            
+            return {
+                'translated_text': result.text,
+                'source_language': result.src,
+                'target_language': result.dest,
+                'confidence': getattr(result, 'confidence', None)
+            }
+            
+        except Exception as e:
+            raise Exception(f"Translation failed: {str(e)}")
+
+    def translate_segments(self, segments, target_language="en", source_language=None):
+        """Translate segments with timestamps"""
+        try:
+            if self.progress_callback:
+                self.progress_callback("🔄 Translating segments...")
+            
+            translated_segments = []
+            total_segments = len(segments)
+            
+            for i, segment in enumerate(segments):
+                if self.progress_callback:
+                    progress = (i / total_segments) * 100
+                    self.progress_callback(f"Translating segments... {progress:.0f}%")
+                
+                # Translate the text
+                translation_result = self.translate_text(
+                    segment['text'], 
+                    target_language, 
+                    source_language
+                )
+                
+                translated_segments.append({
+                    'start': segment['start'],
+                    'end': segment['end'],
+                    'original_text': segment['text'],
+                    'translated_text': translation_result['translated_text'],
+                    'source_language': translation_result['source_language'],
+                    'target_language': translation_result['target_language']
+                })
+            
+            if self.progress_callback:
+                self.progress_callback("✅ All segments translated!")
+            
+            return translated_segments
+            
+        except Exception as e:
+            raise Exception(f"Segment translation failed: {str(e)}")
+
+    def translate_urdu_to_english(self, text):
+        """Convenience method to translate Urdu to English"""
+        return self.translate_text(text, target_language="en", source_language="ur")
+
+    def translate_english_to_urdu(self, text):
+        """Convenience method to translate English to Urdu"""
+        return self.translate_text(text, target_language="ur", source_language="en")
+
+
+class OutputFormatter:
+    """Handle different output formats"""
+
+    def format_plain_text(self, result, segments=None):
+        """Format as plain text"""
+        if segments:
+            text = " ".join([seg['text'] for seg in segments])
+        else:
+            text = result.get('text', '')
+        return text.strip()
+
+    def format_timestamped_text(self, segments):
+        """Format text with timestamps"""
+        formatted_text = []
+        for seg in segments:
+            start_time = self._seconds_to_time(seg['start'])
+            end_time = self._seconds_to_time(seg['end'])
+            formatted_text.append(f"[{start_time} - {end_time}] {seg['text']}")
+        return "\n".join(formatted_text)
+
+    def format_srt_subtitle(self, segments):
+        """Format as SRT subtitle file"""
+        srt_content = []
+        for i, seg in enumerate(segments, 1):
+            start_time = self._seconds_to_srt_time(seg['start'])
+            end_time = self._seconds_to_srt_time(seg['end'])
+            
+            srt_content.append(f"{i}")
+            srt_content.append(f"{start_time} --> {end_time}")
+            srt_content.append(seg['text'])
+            srt_content.append("")
+        
+        return "\n".join(srt_content)
+
+    def format_translated_text(self, translated_segments):
+        """Format translated segments as plain text"""
+        return " ".join([seg['translated_text'] for seg in translated_segments])
+
+    def format_timestamped_translated_text(self, translated_segments):
+        """Format translated text with timestamps"""
+        formatted_text = []
+        for seg in translated_segments:
+            start_time = self._seconds_to_time(seg['start'])
+            end_time = self._seconds_to_time(seg['end'])
+            formatted_text.append(f"[{start_time} - {end_time}] {seg['translated_text']}")
+        return "\n".join(formatted_text)
+
+    def format_bilingual_text(self, original_segments, translated_segments):
+        """Format bilingual text (original + translation)"""
+        formatted_text = []
+        for i, (orig, trans) in enumerate(zip(original_segments, translated_segments)):
+            start_time = self._seconds_to_time(orig['start'])
+            end_time = self._seconds_to_time(orig['end'])
+            formatted_text.append(f"[{start_time} - {end_time}]")
+            formatted_text.append(f"Original: {orig['text']}")
+            formatted_text.append(f"Translation: {trans['translated_text']}")
+            formatted_text.append("")
+        return "\n".join(formatted_text)
+
+    def format_bilingual_srt(self, original_segments, translated_segments):
+        """Format bilingual SRT subtitles"""
+        srt_content = []
+        for i, (orig, trans) in enumerate(zip(original_segments, translated_segments), 1):
+            start_time = self._seconds_to_srt_time(orig['start'])
+            end_time = self._seconds_to_srt_time(orig['end'])
+            
+            srt_content.append(f"{i}")
+            srt_content.append(f"{start_time} --> {end_time}")
+            srt_content.append(f"{orig['text']}")
+            srt_content.append(f"{trans['translated_text']}")
+            srt_content.append("")
+        
+        return "\n".join(srt_content)
+
+    def _seconds_to_time(self, seconds):
+        """Convert seconds to HH:MM:SS format"""
+        hours = int(seconds // 3600)
+        minutes = int((seconds % 3600) // 60)
+        seconds = int(seconds % 60)
+        return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
+
+    def _seconds_to_srt_time(self, seconds):
+        """Convert seconds to SRT time format"""
+        hours = int(seconds // 3600)
+        minutes = int((seconds % 3600) // 60)
+        secs = int(seconds % 60)
+        millis = int((seconds % 1) * 1000)
+        return f"{hours:02d}:{minutes:02d}:{secs:02d},{millis:03d}"
+
+
+class TranscriptionSystem:
+    """Main transcription system"""
+
+    def __init__(self, model_size="medium", progress_callback=None):
+        self.preprocessor = AudioPreprocessor()
+        self.transcription_engine = TranscriptionEngine(model_size, progress_callback)
+        self.translation_engine = TranslationEngine(progress_callback)
+        self.formatter = OutputFormatter()
+        self.temp_files = []
+        self.progress_callback = progress_callback
+
+    def transcribe_file(self, file_path, language=None, noise_reduction=True, 
+                       normalize_audio=True, enable_translation=False, 
+                       translation_target="en"):
+        """Main transcription function with optional translation"""
+        try:
+            # Step 1: Preprocess audio
+            if self.progress_callback:
+                self.progress_callback("🔧 Preprocessing audio...")
+            
+            processed_audio = self.preprocessor.process_file(
+                file_path,
+                apply_noise_reduction=noise_reduction,
+                normalize=normalize_audio,
+                progress_callback=self.progress_callback
+            )
+            self.temp_files.append(processed_audio)
+
+            # Step 2: Transcribe
+            result = self.transcription_engine.transcribe_audio(processed_audio, language)
+            segments = self.transcription_engine.get_segments_with_timestamps(result)
+
+            # Step 3: Translate if requested
+            translated_segments = None
+            if enable_translation:
+                # Detect source language if not specified
+                source_lang = language
+                if not source_lang:
+                    # Use detected language from transcription
+                    detected_lang = result.get('language', 'unknown')
+                    source_lang = detected_lang if detected_lang != 'unknown' else None
+                
+                print(f"Translation settings - Source: {source_lang}, Target: {translation_target}")
+                print(f"Detected language from Whisper: {detected_lang}")
+                
+                translated_segments = self.translation_engine.translate_segments(
+                    segments, 
+                    target_language=translation_target,
+                    source_language=source_lang
+                )
+
+            # Step 4: Format output
+            outputs = self._format_outputs(result, segments, translated_segments)
+
+            # Step 5: Generate metadata
+            metadata = self._generate_metadata(file_path, result, translated_segments)
+
+            return {
+                'success': True,
+                'transcription': outputs,
+                'metadata': metadata,
+                'raw_result': result,
+                'segments': segments,
+                'translated_segments': translated_segments
+            }
+
+        except Exception as e:
+            return {
+                'success': False,
+                'error': str(e),
+                'transcription': None,
+                'metadata': None
+            }
+        finally:
+            self._cleanup_temp_files()
+
+    def _format_outputs(self, result, segments, translated_segments=None):
+        """Format outputs in different formats"""
+        outputs = {}
+        
+        print(f"Formatting outputs - Segments: {len(segments) if segments else 0}")
+        print(f"First segment text: {segments[0]['text'] if segments else 'No segments'}")
+        
+        outputs['plain_text'] = self.formatter.format_plain_text(result, segments)
+        outputs['timestamped_text'] = self.formatter.format_timestamped_text(segments)
+        outputs['srt_subtitles'] = self.formatter.format_srt_subtitle(segments)
+        
+        print(f"Formatted plain_text: {outputs['plain_text'][:100]}...")
+        
+        # Add translation outputs if available
+        if translated_segments:
+            outputs['translated_text'] = self.formatter.format_translated_text(translated_segments)
+            outputs['timestamped_translated_text'] = self.formatter.format_timestamped_translated_text(translated_segments)
+            outputs['bilingual_text'] = self.formatter.format_bilingual_text(segments, translated_segments)
+            outputs['bilingual_srt'] = self.formatter.format_bilingual_srt(segments, translated_segments)
+        
+        return outputs
+
+    def _generate_metadata(self, file_path, result, translated_segments=None):
+        """Generate transcription metadata"""
+        metadata = {
+            'filename': os.path.basename(file_path),
+            'transcription_date': datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            'detected_language': result.get('language', 'Unknown'),
+            'duration': f"{result.get('duration', 0):.2f} seconds",
+            'model_used': f"Whisper {self.transcription_engine.model_size}",
+            'system': "National Assembly Transcription System v2.0"
+        }
+        
+        if translated_segments:
+            metadata['translation_enabled'] = "Yes"
+            metadata['translation_target'] = translated_segments[0]['target_language'] if translated_segments else "Unknown"
+            metadata['translation_engine'] = "Google Translate"
+        else:
+            metadata['translation_enabled'] = "No"
+        
+        return metadata
+
+    def _cleanup_temp_files(self):
+        """Clean up temporary files"""
+        for file_path in self.temp_files:
+            try:
+                if os.path.exists(file_path):
+                    os.remove(file_path)
+            except:
+                pass
+        self.temp_files = []
+
+    def translate_existing_text(self, text, target_language="en", source_language=None):
+        """Translate existing text"""
+        try:
+            return self.translation_engine.translate_text(text, target_language, source_language)
+        except Exception as e:
+            return {
+                'success': False,
+                'error': str(e)
+            }
+
+# ================================================================
+# SECTION 4: BEAUTIFUL GUI APPLICATION
+# ================================================================
+
+class TranscriptionGUI:
+    """Beautiful GUI for the transcription system"""
+    
+    def __init__(self):
+        self.root = tk.Tk()
+        self.transcription_system = None
+        self.dependencies_installed = False
+        self.setup_gui()
+        self.check_and_install_dependencies()
+    
+    def setup_gui(self):
+        """Setup the main GUI"""
+        self.root.title("🏛️ National Assembly of Pakistan - Bilingual Transcription System")
+        self.root.geometry("1200x800")
+        self.root.minsize(800, 600)
+        
+        # Configure style
+        style = ttk.Style()
+        style.theme_use('clam')
+        
+        # Configure colors
+        self.root.configure(bg='#f0f0f0')
+        
+        # Create main frame
+        main_frame = ttk.Frame(self.root, padding="20")
+        main_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        
+        # Configure grid weights
+        self.root.columnconfigure(0, weight=1)
+        self.root.rowconfigure(0, weight=1)
+        main_frame.columnconfigure(1, weight=1)
+        
+        # Title
+        title_frame = ttk.Frame(main_frame)
+        title_frame.grid(row=0, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 20))
+        
+        title_label = ttk.Label(title_frame, text="🏛️ National Assembly of Pakistan", 
+                               font=('Arial', 18, 'bold'))
+        title_label.grid(row=0, column=0)
+        
+        subtitle_label = ttk.Label(title_frame, text="Intelligent Bilingual Transcription System", 
+                                  font=('Arial', 12))
+        subtitle_label.grid(row=1, column=0)
+        
+        # Left panel - Controls
+        control_frame = ttk.LabelFrame(main_frame, text="📁 Input Settings", padding="15")
+        control_frame.grid(row=1, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=(0, 10))
+        
+        # File selection
+        ttk.Label(control_frame, text="Select Audio/Video File:").grid(row=0, column=0, sticky=tk.W, pady=(0, 5))
+        
+        file_frame = ttk.Frame(control_frame)
+        file_frame.grid(row=1, column=0, sticky=(tk.W, tk.E), pady=(0, 15))
+        file_frame.columnconfigure(0, weight=1)
+        
+        self.file_path_var = tk.StringVar()
+        self.file_entry = ttk.Entry(file_frame, textvariable=self.file_path_var, state='readonly')
+        self.file_entry.grid(row=0, column=0, sticky=(tk.W, tk.E), padx=(0, 5))
+        
+        self.browse_button = ttk.Button(file_frame, text="Browse", command=self.browse_file)
+        self.browse_button.grid(row=0, column=1)
+        
+        # Language selection
+        ttk.Label(control_frame, text="Language Preference:").grid(row=2, column=0, sticky=tk.W, pady=(0, 5))
+        self.language_var = tk.StringVar(value="Auto-detect")
+        language_combo = ttk.Combobox(control_frame, textvariable=self.language_var, 
+                                     values=["Auto-detect", "English", "Urdu"], state="readonly")
+        language_combo.grid(row=3, column=0, sticky=(tk.W, tk.E), pady=(0, 15))
+        
+        # Model selection
+        ttk.Label(control_frame, text="Model Size:").grid(row=4, column=0, sticky=tk.W, pady=(0, 5))
+        self.model_var = tk.StringVar(value="medium")
+        model_combo = ttk.Combobox(control_frame, textvariable=self.model_var,
+                                  values=["tiny", "base", "small", "medium", "large"], state="readonly")
+        model_combo.grid(row=5, column=0, sticky=(tk.W, tk.E), pady=(0, 15))
+        
+        # Processing options
+        ttk.Label(control_frame, text="Processing Options:").grid(row=6, column=0, sticky=tk.W, pady=(0, 5))
+        
+        self.noise_reduction_var = tk.BooleanVar(value=True)
+        noise_check = ttk.Checkbutton(control_frame, text="Apply Noise Reduction", 
+                                     variable=self.noise_reduction_var)
+        noise_check.grid(row=7, column=0, sticky=tk.W, pady=(0, 5))
+        
+        self.normalize_var = tk.BooleanVar(value=True)
+        normalize_check = ttk.Checkbutton(control_frame, text="Normalize Audio", 
+                                         variable=self.normalize_var)
+        normalize_check.grid(row=8, column=0, sticky=tk.W, pady=(0, 15))
+        
+        # Translation options
+        translation_frame = ttk.LabelFrame(control_frame, text="🌐 Translation Options", padding="10")
+        translation_frame.grid(row=9, column=0, sticky=(tk.W, tk.E), pady=(0, 15))
+        
+        self.enable_translation_var = tk.BooleanVar(value=False)
+        translation_check = ttk.Checkbutton(translation_frame, text="Enable Translation", 
+                                          variable=self.enable_translation_var)
+        translation_check.grid(row=0, column=0, sticky=tk.W, pady=(0, 10))
+        
+        ttk.Label(translation_frame, text="Translate to:").grid(row=1, column=0, sticky=tk.W, pady=(0, 5))
+        self.translation_target_var = tk.StringVar(value="English")
+        translation_target_combo = ttk.Combobox(translation_frame, textvariable=self.translation_target_var,
+                                               values=["English", "Urdu"], state="readonly")
+        translation_target_combo.grid(row=2, column=0, sticky=(tk.W, tk.E), pady=(0, 5))
+        
+        # Transcribe button
+        self.transcribe_button = ttk.Button(control_frame, text="🎤 Start Transcription", 
+                                          command=self.start_transcription, state='disabled')
+        self.transcribe_button.grid(row=10, column=0, sticky=(tk.W, tk.E), pady=(0, 10))
+        
+        # Progress bar
+        self.progress_var = tk.StringVar(value="Ready")
+        ttk.Label(control_frame, textvariable=self.progress_var).grid(row=11, column=0, sticky=tk.W, pady=(0, 5))
+        
+        self.progress_bar = ttk.Progressbar(control_frame, mode='indeterminate')
+        self.progress_bar.grid(row=12, column=0, sticky=(tk.W, tk.E))
+        
+        # Right panel - Output
+        output_frame = ttk.LabelFrame(main_frame, text="📝 Transcription Output", padding="15")
+        output_frame.grid(row=1, column=1, sticky=(tk.W, tk.E, tk.N, tk.S))
+        output_frame.columnconfigure(0, weight=1)
+        output_frame.rowconfigure(1, weight=1)
+        
+        # Output tabs
+        self.notebook = ttk.Notebook(output_frame)
+        self.notebook.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 10))
+        
+        # Plain text tab
+        plain_frame = ttk.Frame(self.notebook)
+        self.notebook.add(plain_frame, text="📝 Plain Text")
+        plain_frame.columnconfigure(0, weight=1)
+        plain_frame.rowconfigure(0, weight=1)
+        
+        self.plain_text = scrolledtext.ScrolledText(plain_frame, wrap=tk.WORD, height=15)
+        self.plain_text.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=5, pady=5)
+        
+        # Timestamped text tab
+        timestamp_frame = ttk.Frame(self.notebook)
+        self.notebook.add(timestamp_frame, text="⏰ Timestamped")
+        timestamp_frame.columnconfigure(0, weight=1)
+        timestamp_frame.rowconfigure(0, weight=1)
+        
+        self.timestamp_text = scrolledtext.ScrolledText(timestamp_frame, wrap=tk.WORD, height=15)
+        self.timestamp_text.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=5, pady=5)
+        
+        # SRT subtitles tab
+        srt_frame = ttk.Frame(self.notebook)
+        self.notebook.add(srt_frame, text="🎬 SRT Subtitles")
+        srt_frame.columnconfigure(0, weight=1)
+        srt_frame.rowconfigure(0, weight=1)
+        
+        self.srt_text = scrolledtext.ScrolledText(srt_frame, wrap=tk.WORD, height=15)
+        self.srt_text.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=5, pady=5)
+        
+        # Translation tab (permanent)
+        translation_frame = ttk.Frame(self.notebook)
+        self.notebook.add(translation_frame, text="🌐 Translation")
+        translation_frame.columnconfigure(0, weight=1)
+        translation_frame.rowconfigure(0, weight=1)
+        
+        self.translation_text = scrolledtext.ScrolledText(translation_frame, wrap=tk.WORD, height=15)
+        self.translation_text.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=5, pady=5)
+        
+        # Metadata tab
+        metadata_frame = ttk.Frame(self.notebook)
+        self.notebook.add(metadata_frame, text="ℹ️ Metadata")
+        metadata_frame.columnconfigure(0, weight=1)
+        metadata_frame.rowconfigure(0, weight=1)
+        
+        self.metadata_text = scrolledtext.ScrolledText(metadata_frame, wrap=tk.WORD, height=15)
+        self.metadata_text.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=5, pady=5)
+        
+        # Save buttons
+        button_frame = ttk.Frame(output_frame)
+        button_frame.grid(row=1, column=0, sticky=(tk.W, tk.E), pady=(10, 0))
+        
+        self.save_txt_button = ttk.Button(button_frame, text="💾 Save as TXT", 
+                                         command=self.save_as_txt, state='disabled')
+        self.save_txt_button.grid(row=0, column=0, padx=(0, 5))
+        
+        self.save_srt_button = ttk.Button(button_frame, text="💾 Save as SRT", 
+                                         command=self.save_as_srt, state='disabled')
+        self.save_srt_button.grid(row=0, column=1, padx=5)
+        
+        self.save_docx_button = ttk.Button(button_frame, text="💾 Save as DOCX", 
+                                          command=self.save_as_docx, state='disabled')
+        self.save_docx_button.grid(row=0, column=2, padx=(5, 0))
+        
+        # Translation save buttons (initially disabled)
+        self.save_translated_button = ttk.Button(button_frame, text="🌐 Save Translated", 
+                                                command=self.save_translated, state='disabled')
+        self.save_translated_button.grid(row=1, column=0, padx=(0, 5), pady=(5, 0))
+        
+        self.save_bilingual_button = ttk.Button(button_frame, text="🔄 Save Bilingual", 
+                                               command=self.save_bilingual, state='disabled')
+        self.save_bilingual_button.grid(row=1, column=1, padx=5, pady=(5, 0))
+        
+        self.save_bilingual_srt_button = ttk.Button(button_frame, text="🎬 Save Bilingual SRT", 
+                                                   command=self.save_bilingual_srt, state='disabled')
+        self.save_bilingual_srt_button.grid(row=1, column=2, padx=(5, 0), pady=(5, 0))
+        
+        # Status bar
+        status_frame = ttk.Frame(main_frame)
+        status_frame.grid(row=2, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(10, 0))
+        
+        self.status_var = tk.StringVar(value="Installing dependencies... Please wait.")
+        status_label = ttk.Label(status_frame, textvariable=self.status_var)
+        status_label.grid(row=0, column=0, sticky=tk.W)
+    
+    def check_and_install_dependencies(self):
+        """Check and install dependencies in background"""
+        def install_dependencies():
+            installer = DependencyInstaller(progress_callback=self.update_progress)
+            success = installer.install_all_dependencies()
+            
+            if success:
+                # Import modules after installation
+                if import_core_modules():
+                    self.dependencies_installed = True
+                    self.root.after(0, self.enable_interface)
+                else:
+                    self.root.after(0, lambda: self.show_error("Failed to import required modules"))
+            else:
+                self.root.after(0, lambda: self.show_error("Failed to install some dependencies"))
+        
+        # Start installation in background thread
+        threading.Thread(target=install_dependencies, daemon=True).start()
+    
+    def update_progress(self, message):
+        """Update progress message from background thread"""
+        self.root.after(0, lambda: self.status_var.set(message))
+    
+    def enable_interface(self):
+        """Enable interface after successful dependency installation"""
+        self.status_var.set("✅ Ready to transcribe! Upload an audio/video file to begin.")
+        self.transcribe_button.configure(state='normal')
+        self.browse_button.configure(state='normal')
+    
+    def show_error(self, message):
+        """Show error message"""
+        self.status_var.set(f"❌ Error: {message}")
+        messagebox.showerror("Error", message)
+    
+    def browse_file(self):
+        """Browse for audio/video file"""
+        file_types = [
+            ("All Supported", "*.mp3;*.wav;*.mp4;*.avi;*.m4a;*.ogg;*.flac;*.mov;*.mkv"),
+            ("Audio Files", "*.mp3;*.wav;*.m4a;*.ogg;*.flac"),
+            ("Video Files", "*.mp4;*.avi;*.mov;*.mkv"),
+            ("All Files", "*.*")
+        ]
+        
+        file_path = filedialog.askopenfilename(
+            title="Select Audio/Video File",
+            filetypes=file_types
+        )
+        
+        if file_path:
+            self.file_path_var.set(file_path)
+            self.status_var.set("File selected. Ready to transcribe.")
+    
+    def start_transcription(self):
+        """Start transcription process"""
+        if not self.file_path_var.get():
+            messagebox.showwarning("No File", "Please select an audio/video file first.")
+            return
+        
+        if not self.dependencies_installed:
+            messagebox.showerror("Dependencies", "Dependencies are still being installed. Please wait.")
+            return
+        
+        # Start transcription in background thread
+        threading.Thread(target=self.transcribe_file, daemon=True).start()
+    
+    def transcribe_file(self):
+        """Transcribe file in background thread"""
+        try:
+            # Disable button and start progress
+            self.root.after(0, lambda: self.transcribe_button.configure(state='disabled'))
+            self.root.after(0, lambda: self.progress_bar.start())
+            
+            # Initialize transcription system
+            model_size = self.model_var.get()
+            self.transcription_system = TranscriptionSystem(
+                model_size=model_size,
+                progress_callback=self.update_progress
+            )
+            
+            # Get settings
+            file_path = self.file_path_var.get()
+            language = None if self.language_var.get() == "Auto-detect" else {
+                "English": "en", "Urdu": "ur"
+            }.get(self.language_var.get())
+            
+            # Get translation settings
+            translation_target = "en" if self.translation_target_var.get() == "English" else "ur"
+            
+            # Transcribe
+            result = self.transcription_system.transcribe_file(
+                file_path=file_path,
+                language=language,
+                noise_reduction=self.noise_reduction_var.get(),
+                normalize_audio=self.normalize_var.get(),
+                enable_translation=self.enable_translation_var.get(),
+                translation_target=translation_target
+            )
+            
+            # Update GUI with results
+            self.root.after(0, lambda: self.display_results(result))
+            
+        except Exception as e:
+            self.root.after(0, lambda: self.show_error(str(e)))
+        finally:
+            self.root.after(0, lambda: self.progress_bar.stop())
+            self.root.after(0, lambda: self.transcribe_button.configure(state='normal'))
+    
+    def display_results(self, result):
+        """Display transcription results"""
+        if not result['success']:
+            self.show_error(result['error'])
+            return
+        
+        # Clear previous results
+        self.plain_text.delete(1.0, tk.END)
+        self.timestamp_text.delete(1.0, tk.END)
+        self.srt_text.delete(1.0, tk.END)
+        self.translation_text.delete(1.0, tk.END)
+        self.metadata_text.delete(1.0, tk.END)
+        
+        # Display results
+        transcription = result['transcription']
+        # Use mixed font insertion for plain text
+        self.set_output_fonts(self.plain_text)
+        self.insert_mixed_urdu_english(self.plain_text, transcription['plain_text'])
+        self.timestamp_text.insert(1.0, transcription['timestamped_text'])
+        self.srt_text.insert(1.0, transcription['srt_subtitles'])
+        
+        # Display translation results if available
+        if result.get('translated_segments'):
+            # Display translated content in the translation tab
+            if 'translated_text' in transcription:
+                self.set_output_fonts(self.translation_text)
+                self.insert_mixed_urdu_english(self.translation_text, transcription['translated_text'])
+        else:
+            # Show message that translation is not available
+            self.translation_text.insert(1.0, "Translation not available.\n\nTo enable translation:\n1. Check 'Enable Translation' in the left panel\n2. Choose target language\n3. Run transcription again.")
+        
+        # Display metadata
+        metadata = result['metadata']
+        metadata_str = "\n".join([f"{k}: {v}" for k, v in metadata.items()])
+        self.metadata_text.insert(1.0, metadata_str)
+        
+        # Enable save buttons
+        self.save_txt_button.configure(state='normal')
+        self.save_srt_button.configure(state='normal')
+        self.save_docx_button.configure(state='normal')
+        
+        # Enable translation save buttons if translation is available
+        if result.get('translated_segments'):
+            self.save_translated_button.configure(state='normal')
+            self.save_bilingual_button.configure(state='normal')
+            self.save_bilingual_srt_button.configure(state='normal')
+        else:
+            self.save_translated_button.configure(state='disabled')
+            self.save_bilingual_button.configure(state='disabled')
+            self.save_bilingual_srt_button.configure(state='disabled')
+        
+        # Store results for saving
+        self.current_results = result
+        
+        # Update status
+        self.status_var.set("Transcription completed successfully!")
+        
+        # Show success message
+        messagebox.showinfo("Success", "Transcription completed successfully!")
+    
+    def save_as_txt(self):
+        """Save transcription as text file"""
+        if not hasattr(self, 'current_results'):
+            return
+        
+        file_path = filedialog.asksaveasfilename(
+            title="Save as Text File",
+            defaultextension=".txt",
+            filetypes=[("Text Files", "*.txt"), ("All Files", "*.*")]
+        )
+        
+        if file_path:
+            try:
+                with open(file_path, 'w', encoding='utf-8') as f:
+                    f.write(self.current_results['transcription']['plain_text'])
+                messagebox.showinfo("Saved", f"Transcription saved as: {file_path}")
+                self.status_var.set(f"✅ Saved as: {os.path.basename(file_path)}")
+            except Exception as e:
+                messagebox.showerror("Error", f"Failed to save file: {str(e)}")
+    
+    def save_as_srt(self):
+        """Save transcription as SRT subtitle file"""
+        if not hasattr(self, 'current_results'):
+            return
+        
+        file_path = filedialog.asksaveasfilename(
+            title="Save as SRT Subtitle File",
+            defaultextension=".srt",
+            filetypes=[("SRT Files", "*.srt"), ("All Files", "*.*")]
+        )
+        
+        if file_path:
+            try:
+                with open(file_path, 'w', encoding='utf-8') as f:
+                    f.write(self.current_results['transcription']['srt_subtitles'])
+                messagebox.showinfo("Saved", f"SRT subtitles saved as: {file_path}")
+                self.status_var.set(f"✅ Saved as: {os.path.basename(file_path)}")
+            except Exception as e:
+                messagebox.showerror("Error", f"Failed to save file: {str(e)}")
+    
+    def save_as_docx(self):
+        """Save transcription as Word document"""
+        if not hasattr(self, 'current_results'):
+            return
+        
+        file_path = filedialog.asksaveasfilename(
+            title="Save as Word Document",
+            defaultextension=".docx",
+            filetypes=[("Word Documents", "*.docx"), ("All Files", "*.*")]
+        )
+        
+        if file_path:
+            try:
+                # Create Word document
+                doc = Document()
+                
+                # Add title
+                filename = self.current_results['metadata']['filename']
+                title = doc.add_heading(f'National Assembly Transcription - {filename}', 0)
+                
+                # Add metadata
+                doc.add_heading('Meeting Information', level=1)
+                metadata = self.current_results['metadata']
+                for key, value in metadata.items():
+                    doc.add_paragraph(f"{key}: {value}")
+                
+                # Add page break
+                doc.add_page_break()
+                
+                # Add transcription
+                doc.add_heading('Transcription', level=1)
+                doc.add_paragraph(self.current_results['transcription']['plain_text'])
+                
+                # Save document
+                doc.save(file_path)
+                messagebox.showinfo("Saved", f"Word document saved as: {file_path}")
+                self.status_var.set(f"✅ Saved as: {os.path.basename(file_path)}")
+            except Exception as e:
+                messagebox.showerror("Error", f"Failed to save document: {str(e)}")
+    
+    def save_translated(self):
+        """Save translated text as plain text"""
+        if not hasattr(self, 'current_results') or not self.current_results.get('translated_segments'):
+            return
+        
+        file_path = filedialog.asksaveasfilename(
+            title="Save Translated Text",
+            defaultextension=".txt",
+            filetypes=[("Text Files", "*.txt"), ("All Files", "*.*")]
+        )
+        
+        if file_path:
+            try:
+                with open(file_path, 'w', encoding='utf-8') as f:
+                    f.write(self.current_results['transcription']['translated_text'])
+                messagebox.showinfo("Saved", f"Translated text saved as: {file_path}")
+                self.status_var.set(f"✅ Saved as: {os.path.basename(file_path)}")
+            except Exception as e:
+                messagebox.showerror("Error", f"Failed to save file: {str(e)}")
+    
+    def save_bilingual(self):
+        """Save bilingual text as plain text"""
+        if not hasattr(self, 'current_results') or not self.current_results.get('translated_segments'):
+            return
+        
+        file_path = filedialog.asksaveasfilename(
+            title="Save Bilingual Text",
+            defaultextension=".txt",
+            filetypes=[("Text Files", "*.txt"), ("All Files", "*.*")]
+        )
+        
+        if file_path:
+            try:
+                with open(file_path, 'w', encoding='utf-8') as f:
+                    f.write(self.current_results['transcription']['bilingual_text'])
+                messagebox.showinfo("Saved", f"Bilingual text saved as: {file_path}")
+                self.status_var.set(f"✅ Saved as: {os.path.basename(file_path)}")
+            except Exception as e:
+                messagebox.showerror("Error", f"Failed to save file: {str(e)}")
+    
+    def save_bilingual_srt(self):
+        """Save bilingual SRT subtitles"""
+        if not hasattr(self, 'current_results') or not self.current_results.get('translated_segments'):
+            return
+        
+        file_path = filedialog.asksaveasfilename(
+            title="Save Bilingual SRT",
+            defaultextension=".srt",
+            filetypes=[("SRT Files", "*.srt"), ("All Files", "*.*")]
+        )
+        
+        if file_path:
+            try:
+                with open(file_path, 'w', encoding='utf-8') as f:
+                    f.write(self.current_results['transcription']['bilingual_srt'])
+                messagebox.showinfo("Saved", f"Bilingual SRT saved as: {file_path}")
+                self.status_var.set(f"✅ Saved as: {os.path.basename(file_path)}")
+            except Exception as e:
+                messagebox.showerror("Error", f"Failed to save file: {str(e)}")
+
+    def run(self):
+        """Run the GUI application"""
+        try:
+            # Set window icon (if available)
+            try:
+                self.root.iconbitmap('icon.ico')  # Add your icon file
+            except:
+                pass
+            
+            # Center window on screen
+            self.center_window()
+            
+            # Add about menu
+            self.create_menu()
+            
+            # Start the GUI
+            self.root.mainloop()
+            
+        except Exception as e:
+            messagebox.showerror("Fatal Error", f"Application error: {str(e)}")
+    
+    def center_window(self):
+        """Center the window on screen"""
+        self.root.update_idletasks()
+        width = self.root.winfo_width()
+        height = self.root.winfo_height()
+        x = (self.root.winfo_screenwidth() // 2) - (width // 2)
+        y = (self.root.winfo_screenheight() // 2) - (height // 2)
+        self.root.geometry(f'{width}x{height}+{x}+{y}')
+    
+    def create_menu(self):
+        """Create application menu"""
+        menubar = tk.Menu(self.root)
+        self.root.config(menu=menubar)
+        
+        # File menu
+        file_menu = tk.Menu(menubar, tearoff=0)
+        menubar.add_cascade(label="File", menu=file_menu)
+        file_menu.add_command(label="Open Audio/Video...", command=self.browse_file, accelerator="Ctrl+O")
+        file_menu.add_separator()
+        file_menu.add_command(label="Save as TXT...", command=self.save_as_txt, accelerator="Ctrl+S")
+        file_menu.add_command(label="Save as SRT...", command=self.save_as_srt)
+        file_menu.add_command(label="Save as DOCX...", command=self.save_as_docx)
+        file_menu.add_separator()
+        file_menu.add_command(label="Exit", command=self.root.quit, accelerator="Ctrl+Q")
+        
+        # Tools menu
+        tools_menu = tk.Menu(menubar, tearoff=0)
+        menubar.add_cascade(label="Tools", menu=tools_menu)
+        tools_menu.add_command(label="Clear Output", command=self.clear_output)
+        tools_menu.add_command(label="Check Dependencies", command=self.check_dependencies)
+        tools_menu.add_separator()
+        tools_menu.add_command(label="Translate Text", command=self.show_translation_dialog)
+        
+        # Help menu
+        help_menu = tk.Menu(menubar, tearoff=0)
+        menubar.add_cascade(label="Help", menu=help_menu)
+        help_menu.add_command(label="About", command=self.show_about)
+        help_menu.add_command(label="Usage Guide", command=self.show_usage_guide)
+        
+        # Keyboard shortcuts
+        self.root.bind('<Control-o>', lambda e: self.browse_file())
+        self.root.bind('<Control-s>', lambda e: self.save_as_txt())
+        self.root.bind('<Control-q>', lambda e: self.root.quit())
+    
+    def clear_output(self):
+        """Clear all output text areas"""
+        self.plain_text.delete(1.0, tk.END)
+        self.timestamp_text.delete(1.0, tk.END)
+        self.srt_text.delete(1.0, tk.END)
+        self.translation_text.delete(1.0, tk.END)
+        self.metadata_text.delete(1.0, tk.END)
+        
+        # Disable save buttons
+        self.save_txt_button.configure(state='disabled')
+        self.save_srt_button.configure(state='disabled')
+        self.save_docx_button.configure(state='disabled')
+        self.save_translated_button.configure(state='disabled')
+        self.save_bilingual_button.configure(state='disabled')
+        self.save_bilingual_srt_button.configure(state='disabled')
+        
+        # Clear stored results
+        if hasattr(self, 'current_results'):
+            delattr(self, 'current_results')
+        
+        self.status_var.set("Output cleared. Ready for new transcription.")
+    
+    def check_dependencies(self):
+        """Manual dependency check"""
+        def check_deps():
+            installer = DependencyInstaller(progress_callback=self.update_progress)
+            success = installer.install_all_dependencies()
+            
+            if success:
+                self.root.after(0, lambda: messagebox.showinfo("Dependencies", 
+                    "✅ All dependencies are installed and ready!"))
+            else:
+                self.root.after(0, lambda: messagebox.showerror("Dependencies", 
+                    "❌ Some dependencies failed to install. Check console for details."))
+        
+        threading.Thread(target=check_deps, daemon=True).start()
+    
+    def show_about(self):
+        """Show about dialog"""
+        about_text = """
+🏛️ National Assembly of Pakistan
+Bilingual Transcription System
+
+Version: 2.0
+Developed for: Parliamentary Documentation
+
+Features:
+• Support for Urdu and English
+• Audio/Video file processing
+• Multiple output formats
+• Advanced audio preprocessing
+• Beautiful desktop interface
+
+Technology:
+• OpenAI Whisper for transcription
+• Python tkinter for GUI
+• Advanced audio processing
+
+© 2024 National Assembly of Pakistan
+        """
+        
+        about_window = tk.Toplevel(self.root)
+        about_window.title("About")
+        about_window.geometry("400x500")
+        about_window.resizable(False, False)
+        
+        # Center the about window
+        about_window.transient(self.root)
+        about_window.grab_set()
+        
+        text_widget = scrolledtext.ScrolledText(about_window, wrap=tk.WORD, 
+                                               font=('Arial', 10), padx=20, pady=20)
+        text_widget.pack(fill=tk.BOTH, expand=True)
+        text_widget.insert(1.0, about_text)
+        text_widget.configure(state='disabled')
+        
+        ok_button = ttk.Button(about_window, text="OK", command=about_window.destroy)
+        ok_button.pack(pady=(0, 20))
+    
+    def show_usage_guide(self):
+        """Show usage guide"""
+        guide_text = """
+📋 Usage Guide - National Assembly Transcription System
+
+Getting Started:
+1. Wait for dependencies to install (first run only)
+2. Click 'Browse' to select your audio/video file
+3. Choose language preference (Auto-detect recommended)
+4. Select model size (medium recommended for balance)
+5. Configure processing options
+6. Enable translation if needed (optional)
+7. Click 'Start Transcription'
+
+Supported Formats:
+• Audio: MP3, WAV, M4A, AAC, OGG, FLAC
+• Video: MP4, AVI, MOV, MKV, WMV
+
+Model Sizes:
+• Tiny: Fastest, least accurate
+• Base: Fast, good for simple audio
+• Small: Balanced speed and accuracy
+• Medium: Recommended for most use cases
+• Large: Best accuracy, slower processing
+
+Processing Options:
+• Noise Reduction: Removes background noise
+• Normalize Audio: Balances audio levels
+
+Translation Features:
+• Enable Translation: Automatically translate transcribed text
+• Translate to: Choose target language (English or Urdu)
+• Works with both Urdu and English source text
+• Provides multiple output formats for translations
+
+Output Formats:
+• Plain Text: Simple transcription
+• Timestamped: Text with time markers
+• SRT Subtitles: Standard subtitle format
+• Translated Text: Translation only
+• Bilingual Text: Original + translation side by side
+• Bilingual SRT: Subtitles with both languages
+• Metadata: Processing information
+
+Translation Options:
+• Urdu to English: Translate Urdu speech to English text
+• English to Urdu: Translate English speech to Urdu text
+• Auto-detection: Automatically detect source language
+• Manual selection: Specify source language for better accuracy
+
+Tips for Best Results:
+• Use clear, high-quality audio
+• Minimize background noise
+• Speaker should be close to microphone
+• For mixed Urdu/English, use Auto-detect
+• Translation works best with clear, well-articulated speech
+• For technical terms, consider manual review of translations
+
+Standalone Translation:
+• Use Tools > Translate Text for translating existing text
+• No audio file required
+• Supports both Urdu and English text
+• Useful for translating documents or notes
+
+Troubleshooting:
+• If transcription fails, try smaller model size
+• Check file format is supported
+• Ensure adequate disk space
+• Restart application if needed
+• Translation requires internet connection
+• If translation fails, check internet connectivity
+
+Command Line Usage:
+• Basic: python script.py audio_file.mp3
+• With translation: python script.py audio_file.mp3 --translate --translate-to en
+• Batch processing: python script.py file.mp3 --output /path/to/output --translate
+
+Contact IT Department for technical support.
+        """
+        
+        guide_window = tk.Toplevel(self.root)
+        guide_window.title("Usage Guide")
+        guide_window.geometry("600x700")
+        
+        # Center the guide window
+        guide_window.transient(self.root)
+        guide_window.grab_set()
+        
+        text_widget = scrolledtext.ScrolledText(guide_window, wrap=tk.WORD, 
+                                               font=('Arial', 10), padx=20, pady=20)
+        text_widget.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
+        text_widget.insert(1.0, guide_text)
+        text_widget.configure(state='disabled')
+        
+        ok_button = ttk.Button(guide_window, text="OK", command=guide_window.destroy)
+        ok_button.pack(pady=(0, 20))
+
+    def set_output_fonts(self, widget):
+        # Set up font tags for Urdu (Nastaliq) and English (Calibri)
+        nastaliq_fonts = ["Jameel Noori Nastaleeq", "Noto Nastaliq Urdu", "Mehr Nastaliq Web"]
+        available_fonts = list(tkfont.families())
+        for f in nastaliq_fonts:
+            if f in available_fonts:
+                urdu_font = (f, 16)
+                break
+        else:
+            urdu_font = ("Arial", 16)  # fallback
+        if "Calibri" in available_fonts:
+            eng_font = ("Calibri", 14)
+        else:
+            eng_font = ("Arial", 14)
+        widget.tag_configure("urdu", font=urdu_font, justify='right', lmargin1=10, rmargin=10)
+        widget.tag_configure("eng", font=eng_font, justify='left', lmargin1=10, rmargin=10)
+
+    def insert_mixed_urdu_english(self, widget, text):
+        import re
+        # Split text into lines to preserve line-by-line output
+        lines = text.splitlines()
+        urdu_re = re.compile(r'[\u0600-\u06FF]')
+        eng_re = re.compile(r'[a-zA-Z]')
+        for line in lines:
+            # Split line into segments of Urdu and English
+            segments = re.findall(r'([\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]+|[a-zA-Z0-9.,;:!\?"\'\-\(\)\[\]\{\}<>/\\]+|\s+|[^\s\w])', line)
+            for segment in segments:
+                if urdu_re.search(segment):
+                    widget.insert(tk.END, segment, "urdu")
+                elif eng_re.search(segment):
+                    widget.insert(tk.END, segment, "eng")
+                else:
+                    widget.insert(tk.END, segment)
+            widget.insert(tk.END, "\n")
+
+    def show_translation_dialog(self):
+        """Show a dialog for translating existing text"""
+        translate_window = tk.Toplevel(self.root)
+        translate_window.title("Translate Text")
+        translate_window.geometry("600x400")
+        
+        ttk.Label(translate_window, text="Enter text to translate:").pack(pady=(10, 5))
+        
+        self.translate_text_var = tk.StringVar()
+        self.translate_text_entry = ttk.Entry(translate_window, textvariable=self.translate_text_var, width=50)
+        self.translate_text_entry.pack(pady=(0, 10))
+        
+        ttk.Label(translate_window, text="Translate to:").pack(pady=(0, 5))
+        self.translate_target_var = tk.StringVar(value="English")
+        translate_target_combo = ttk.Combobox(translate_window, textvariable=self.translate_target_var,
+                                               values=["English", "Urdu"], state="readonly")
+        translate_target_combo.pack(pady=(0, 10))
+        
+        ttk.Label(translate_window, text="Source Language (leave empty for auto-detect):").pack(pady=(0, 5))
+        self.translate_source_var = tk.StringVar()
+        translate_source_combo = ttk.Combobox(translate_window, textvariable=self.translate_source_var,
+                                               values=["English", "Urdu", "Auto-detect"], state="readonly")
+        translate_source_combo.pack(pady=(0, 10))
+        
+        ttk.Button(translate_window, text="Translate", command=self.perform_translation).pack(pady=(10, 0))
+        
+        translate_window.transient(self.root)
+        translate_window.grab_set()
+
+    def perform_translation(self):
+        """Perform the translation based on the dialog inputs"""
+        text_to_translate = self.translate_text_var.get()
+        target_language = self.translate_target_var.get()
+        source_language = self.translate_source_var.get()
+
+        if not text_to_translate:
+            messagebox.showwarning("No Text", "Please enter text to translate.")
+            return
+
+        if not self.dependencies_installed:
+            messagebox.showerror("Dependencies", "Dependencies are not installed. Please install them first.")
+            return
+
+        # Start translation in background thread
+        threading.Thread(target=self.translate_existing_text_thread, args=(text_to_translate, target_language, source_language), daemon=True).start()
+
+    def translate_existing_text_thread(self, text, target_language, source_language):
+        """Thread for performing translation in the background"""
+        self.root.after(0, lambda: self.progress_bar.start())
+        self.root.after(0, lambda: self.transcribe_button.configure(state='disabled')) # Disable transcribe button during translation
+
+        try:
+            translation_result = self.transcription_system.translate_existing_text(
+                text=text,
+                target_language=target_language,
+                source_language=source_language
+            )
+
+            self.root.after(0, lambda: self.display_translation_results(translation_result))
+        except Exception as e:
+            self.root.after(0, lambda: self.show_error(f"Translation failed: {str(e)}"))
+        finally:
+            self.root.after(0, lambda: self.progress_bar.stop())
+            self.root.after(0, lambda: self.transcribe_button.configure(state='normal')) # Re-enable transcribe button
+
+    def display_translation_results(self, result):
+        """Display translation results"""
+        if not result['success']:
+            messagebox.showerror("Translation Error", result['error'])
+            return
+
+        # Clear previous results
+        self.plain_text.delete(1.0, tk.END)
+        self.timestamp_text.delete(1.0, tk.END)
+        self.srt_text.delete(1.0, tk.END)
+        self.translation_text.delete(1.0, tk.END)
+        self.metadata_text.delete(1.0, tk.END)
+
+        # Display translation result in the translation tab
+        self.set_output_fonts(self.translation_text)
+        self.insert_mixed_urdu_english(self.translation_text, result['translated_text'])
+
+        # No timestamps or SRT for direct translation
+        self.timestamp_text.insert(1.0, "")
+        self.srt_text.insert(1.0, "")
+
+        # Display metadata
+        metadata = {
+            'filename': "Translation",
+            'transcription_date': datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            'detected_language': result['source_language'],
+            'duration': "N/A",
+            'model_used': "Google Translate",
+            'system': "National Assembly Transcription System v2.0"
+        }
+        metadata_str = "\n".join([f"{k}: {v}" for k, v in metadata.items()])
+        self.metadata_text.insert(1.0, metadata_str)
+
+        # Enable save buttons
+        self.save_txt_button.configure(state='disabled') # No plain text for direct translation
+        self.save_srt_button.configure(state='disabled') # SRT is not applicable for direct translation
+        self.save_docx_button.configure(state='disabled') # DOCX is not applicable for direct translation
+
+        # Enable translation save buttons
+        self.save_translated_button.configure(state='normal')
+        self.save_bilingual_button.configure(state='disabled') # Bilingual is not applicable for direct translation
+        self.save_bilingual_srt_button.configure(state='disabled') # Bilingual SRT is not applicable for direct translation
+
+        self.current_results = {'transcription': {'translated_text': result['translated_text']}, 'metadata': metadata}
+        self.status_var.set("Translation completed successfully!")
+        messagebox.showinfo("Translation Complete", "Translation completed successfully!")
+
+# ================================================================
+# SECTION 5: MAIN APPLICATION LAUNCHER
+# ================================================================
+
+def main():
+    """Main application entry point"""
+    try:
+        print("🏛️ National Assembly of Pakistan")
+        print("📝 Bilingual Transcription System v2.0")
+        print("=" * 50)
+        print("🚀 Starting desktop application...")
+        
+        # Create and run the GUI application
+        app = TranscriptionGUI()
+        app.run()
+        
+    except Exception as e:
+        print(f"❌ Fatal error: {str(e)}")
+        try:
+            import tkinter.messagebox as msgbox
+            msgbox.showerror("Fatal Error", f"Application failed to start:\n{str(e)}")
+        except:
+            pass
+
+# ================================================================
+# SECTION 6: COMMAND LINE INTERFACE (OPTIONAL)
+# ================================================================
+
+def command_line_interface():
+    """Command line interface for batch processing"""
+    import argparse
+    
+    parser = argparse.ArgumentParser(description='National Assembly Transcription System')
+    parser.add_argument('input_file', help='Input audio/video file path')
+    parser.add_argument('--language', choices=['en', 'ur', 'auto'], default='auto',
+                       help='Language preference (default: auto)')
+    parser.add_argument('--model', choices=['tiny', 'base', 'small', 'medium', 'large'], 
+                       default='medium', help='Whisper model size (default: medium)')
+    parser.add_argument('--output', help='Output directory (default: current directory)')
+    parser.add_argument('--no-noise-reduction', action='store_true',
+                       help='Disable noise reduction')
+    parser.add_argument('--no-normalize', action='store_true',
+                       help='Disable audio normalization')
+    parser.add_argument('--translate', action='store_true',
+                       help='Enable translation')
+    parser.add_argument('--translate-to', choices=['en', 'ur'], default='en',
+                       help='Target language for translation (default: en)')
+    
+    args = parser.parse_args()
+    
+    # Check if file exists
+    if not os.path.exists(args.input_file):
+        print(f"❌ Error: File not found: {args.input_file}")
+        return
+    
+    # Install dependencies if needed
+    print("🔧 Checking dependencies...")
+    installer = DependencyInstaller()
+    if not installer.install_all_dependencies():
+        print("❌ Failed to install dependencies")
+        return
+    
+    # Import modules
+    if not import_core_modules():
+        print("❌ Failed to import required modules")
+        return
+    
+    print(f"🎤 Processing file: {args.input_file}")
+    
+    # Initialize transcription system
+    system = TranscriptionSystem(model_size=args.model)
+    
+    # Set language
+    language = None if args.language == 'auto' else args.language
+    
+    # Transcribe
+    result = system.transcribe_file(
+        file_path=args.input_file,
+        language=language,
+        noise_reduction=not args.no_noise_reduction,
+        normalize_audio=not args.no_normalize,
+        enable_translation=args.translate,
+        translation_target=args.translate_to
+    )
+    
+    if not result['success']:
+        print(f"❌ Transcription failed: {result['error']}")
+        return
+    
+    # Save outputs
+    output_dir = args.output or os.path.dirname(args.input_file) or '.'
+    base_name = os.path.splitext(os.path.basename(args.input_file))[0]
+    timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+    
+    # Save text file
+    txt_path = os.path.join(output_dir, f"{base_name}_{timestamp}.txt")
+    with open(txt_path, 'w', encoding='utf-8') as f:
+        f.write(result['transcription']['plain_text'])
+    print(f"✅ Plain text saved: {txt_path}")
+    
+    # Save SRT file
+    srt_path = os.path.join(output_dir, f"{base_name}_{timestamp}.srt")
+    with open(srt_path, 'w', encoding='utf-8') as f:
+        f.write(result['transcription']['srt_subtitles'])
+    print(f"✅ SRT subtitles saved: {srt_path}")
+    
+    # Save timestamped text
+    ts_path = os.path.join(output_dir, f"{base_name}_{timestamp}_timestamped.txt")
+    with open(ts_path, 'w', encoding='utf-8') as f:
+        f.write(result['transcription']['timestamped_text'])
+    print(f"✅ Timestamped text saved: {ts_path}")
+    
+    # Save translation files if translation was enabled
+    if args.translate and result.get('translated_segments'):
+        # Save translated text
+        translated_txt_path = os.path.join(output_dir, f"{base_name}_{timestamp}_translated.txt")
+        with open(translated_txt_path, 'w', encoding='utf-8') as f:
+            f.write(result['transcription']['translated_text'])
+        print(f"✅ Translated text saved: {translated_txt_path}")
+        
+        # Save bilingual text
+        bilingual_txt_path = os.path.join(output_dir, f"{base_name}_{timestamp}_bilingual.txt")
+        with open(bilingual_txt_path, 'w', encoding='utf-8') as f:
+            f.write(result['transcription']['bilingual_text'])
+        print(f"✅ Bilingual text saved: {bilingual_txt_path}")
+        
+        # Save bilingual SRT
+        bilingual_srt_path = os.path.join(output_dir, f"{base_name}_{timestamp}_bilingual.srt")
+        with open(bilingual_srt_path, 'w', encoding='utf-8') as f:
+            f.write(result['transcription']['bilingual_srt'])
+        print(f"✅ Bilingual SRT saved: {bilingual_srt_path}")
+    
+    # Print metadata
+    print(f"\n📊 Transcription Summary:")
+    for key, value in result['metadata'].items():
+        print(f"   {key}: {value}")
+
+# ================================================================
+# SECTION 7: APPLICATION ENTRY POINT
+# ================================================================
+
+if __name__ == "__main__":
+    # Check if running from command line with arguments
+    if len(sys.argv) > 1:
+        command_line_interface()
+    else:
+        main()
+
+# ================================================================
+# ADDITIONAL UTILITIES
+# ================================================================
+
+def create_desktop_shortcut():
+    """Create desktop shortcut (Windows only)"""
+    try:
+        import winshell
+        from win32com.client import Dispatch
+        
+        desktop = winshell.desktop()
+        path = os.path.join(desktop, "NA Transcription System.lnk")
+        target = sys.executable
+        wDir = os.path.dirname(os.path.abspath(__file__))
+        icon = os.path.abspath(__file__)
+        
+        shell = Dispatch('WScript.Shell')
+        shortcut = shell.CreateShortCut(path)
+        shortcut.Targetpath = target
+        shortcut.Arguments = f'"{os.path.abspath(__file__)}"'
+        shortcut.WorkingDirectory = wDir
+        shortcut.IconLocation = icon
+        shortcut.save()
+        
+        print(f"✅ Desktop shortcut created: {path}")
+    except ImportError:
+        print("⚠️ Desktop shortcut creation requires pywin32 package")
+    except Exception as e:
+        print(f"❌ Failed to create desktop shortcut: {str(e)}")
+
+def check_system_requirements():
+    """Check system requirements"""
+    print("🔍 Checking system requirements...")
+    
+    # Check Python version
+    python_version = sys.version_info
+    if python_version.major < 3 or (python_version.major == 3 and python_version.minor < 8):
+        print("❌ Python 3.8 or higher required")
+        return False
+    else:
+        print(f"✅ Python {python_version.major}.{python_version.minor}.{python_version.micro}")
+    
+    # Check available disk space
+    import shutil
+    disk_usage = shutil.disk_usage('.')
+    free_gb = disk_usage.free / (1024**3)
+    if free_gb < 2:
+        print(f"⚠️ Low disk space: {free_gb:.1f} GB available (2GB+ recommended)")
+    else:
+        print(f"✅ Disk space: {free_gb:.1f} GB available")
+    
+    # Check RAM (approximate)
+    try:
+        import psutil
+        ram_gb = psutil.virtual_memory().total / (1024**3)
+        if ram_gb < 4:
+            print(f"⚠️ Low RAM: {ram_gb:.1f} GB (4GB+ recommended)")
+        else:
+            print(f"✅ RAM: {ram_gb:.1f} GB")
+    except ImportError:
+        print("ℹ️ Install 'psutil' for RAM check")
+    
+    return True
+
+# Run system check on import
+if __name__ == "__main__":
+    check_system_requirements()
+
+print("\n" + "="*60)
+print("🚀 APPLICATION READY!")
+print("📌 Run this file directly to start the GUI application")
+print("📌 Use command line arguments for batch processing")
+print("📌 First run will install required dependencies automatically")
+print("="*60)

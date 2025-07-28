@@ -1,0 +1,440 @@
+import { useState, useEffect, useCallback } from 'react';
+import { Toaster, toast } from 'react-hot-toast';
+import { 
+  Upload, 
+  Mic, 
+  FileText, 
+  Download, 
+  Settings, 
+  Languages, 
+  Volume2, 
+  CheckCircle, 
+  AlertCircle,
+  Loader2,
+  Play,
+  Pause,
+  RotateCcw
+} from 'lucide-react';
+import FileUpload from './components/FileUpload';
+import TranscriptionResults from './components/TranscriptionResults';
+import ProgressIndicator from './components/ProgressIndicator';
+import SettingsPanel from './components/SettingsPanel';
+import { transcribeAPI } from './services/api';
+
+function App() {
+  const [file, setFile] = useState(null);
+  const [isTranscribing, setIsTranscribing] = useState(false);
+  const [progress, setProgress] = useState([]);
+  const [results, setResults] = useState(null);
+  const [settings, setSettings] = useState({
+    language: 'auto',
+    enableTranslation: false,
+    translationTarget: 'en',
+    noiseReduction: true,
+    normalizeAudio: true,
+    modelSize: 'medium'
+  });
+  const [showSettings, setShowSettings] = useState(false);
+  const [isInitialized, setIsInitialized] = useState(false);
+
+  // Initialize the transcription system
+  useEffect(() => {
+    const initializeSystem = async (retryCount = 0) => {
+      try {
+        console.log(`Initializing transcription system... (attempt ${retryCount + 1})`);
+        const response = await transcribeAPI.initialize();
+        console.log('Initialization response:', response);
+        
+        if (response.success) {
+          setIsInitialized(true);
+          toast.success('Transcription system ready!');
+        } else {
+          console.error('Initialization failed:', response.message || response.error);
+          
+          // Retry up to 2 times with delay
+          if (retryCount < 2) {
+            console.log(`Retrying initialization in 3 seconds...`);
+            setTimeout(() => initializeSystem(retryCount + 1), 3000);
+            return;
+          }
+          
+          toast.error(response.message || response.error || 'Failed to initialize transcription system');
+        }
+      } catch (error) {
+        console.error('Initialization error:', error);
+        
+        // Retry up to 2 times with delay
+        if (retryCount < 2) {
+          console.log(`Retrying initialization in 3 seconds...`);
+          setTimeout(() => initializeSystem(retryCount + 1), 3000);
+          return;
+        }
+        
+        toast.error('Error initializing system: ' + (error.message || 'Unknown error'));
+      }
+    };
+
+    initializeSystem();
+  }, []);
+
+  // Poll for system status updates
+  useEffect(() => {
+    if (isInitialized) return;
+
+    const interval = setInterval(async () => {
+      try {
+        const response = await transcribeAPI.getStatus();
+        if (response.transcription_system_ready) {
+          setIsInitialized(true);
+          toast.success('Transcription system ready!');
+        }
+      } catch (error) {
+        console.error('Status polling error:', error);
+      }
+    }, 3000);
+
+    return () => clearInterval(interval);
+  }, [isInitialized]);
+
+  // Poll for progress updates
+  useEffect(() => {
+    if (!isTranscribing) return;
+
+    const interval = setInterval(async () => {
+      try {
+        const response = await transcribeAPI.getProgress();
+        if (response.messages && response.messages.length > 0) {
+          setProgress(prev => [...prev, ...response.messages]);
+          
+          // Check for completion
+          const completeMessage = response.messages.find(msg => msg.type === 'complete');
+          if (completeMessage) {
+            setIsTranscribing(false);
+            setResults(completeMessage.result);
+            toast.success('Transcription completed!');
+          }
+          
+          // Check for errors
+          const errorMessage = response.messages.find(msg => msg.type === 'error');
+          if (errorMessage) {
+            setIsTranscribing(false);
+            toast.error(`Transcription failed: ${errorMessage.error}`);
+          }
+        }
+      } catch (error) {
+        console.error('Progress polling error:', error);
+      }
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [isTranscribing]);
+
+  const handleFileUpload = useCallback((uploadedFile) => {
+    setFile(uploadedFile);
+    setResults(null);
+    setProgress([]);
+  }, []);
+
+  const handleTranscribe = async () => {
+    if (!file) {
+      toast.error('Please select a file first');
+      return;
+    }
+
+    // Check system status before proceeding
+    try {
+      const statusResponse = await transcribeAPI.getStatus();
+      if (!statusResponse.transcription_system_ready) {
+        toast.error('Transcription system is still initializing. Please wait a moment and try again.');
+        return;
+      }
+    } catch (error) {
+      toast.error('Unable to check system status');
+      return;
+    }
+
+    setIsTranscribing(true);
+    setProgress([]);
+    setResults(null);
+
+    try {
+      // Upload file
+      const uploadResponse = await transcribeAPI.uploadFile(file);
+      if (!uploadResponse.success) {
+        throw new Error(uploadResponse.error);
+      }
+
+      // Start transcription
+      const transcribeResponse = await transcribeAPI.transcribe({
+        filepath: uploadResponse.filepath,
+        ...settings
+      });
+
+      if (!transcribeResponse.success) {
+        throw new Error(transcribeResponse.error);
+      }
+
+      toast.success('Transcription started!');
+    } catch (error) {
+      setIsTranscribing(false);
+      
+      // Handle specific error cases
+      if (error.response?.status === 503) {
+        toast.error('Transcription system is still initializing. Please wait a moment and try again.');
+      } else {
+        toast.error(`Error: ${error.message}`);
+      }
+      
+      console.error('Transcription error:', error);
+    }
+  };
+
+  const handleDownload = async (format) => {
+    if (!results) return;
+
+    try {
+      const response = await transcribeAPI.downloadResult(format, results);
+      const blob = new Blob([response.data], { 
+        type: format === 'docx' ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'text/plain' 
+      });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `transcription.${format}`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+      toast.success(`Downloaded as ${format.toUpperCase()}`);
+    } catch (error) {
+      toast.error('Download failed');
+      console.error('Download error:', error);
+    }
+  };
+
+  const handleTranslate = async (text, targetLang) => {
+    try {
+      const response = await transcribeAPI.translateText({
+        text,
+        target_language: targetLang
+      });
+      return response.translated_text;
+    } catch (error) {
+      toast.error('Translation failed');
+      throw error;
+    }
+  };
+
+  const resetAll = () => {
+    setFile(null);
+    setResults(null);
+    setProgress([]);
+    setIsTranscribing(false);
+  };
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100">
+      <Toaster position="top-right" />
+      
+      {/* Header */}
+      <header className="bg-white shadow-sm border-b border-gray-200">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex justify-between items-center py-4">
+            <div className="flex items-center space-x-3">
+              <div className="bg-primary-600 p-2 rounded-lg">
+                <Mic className="h-6 w-6 text-white" />
+              </div>
+              <div>
+                <h1 className="text-2xl font-bold text-gray-900">
+                  Bilingual Transcription System
+                </h1>
+                <p className="text-sm text-gray-600">
+                  National Assembly of Pakistan
+                </p>
+              </div>
+            </div>
+            
+            <div className="flex items-center space-x-4">
+              <button
+                onClick={() => setShowSettings(!showSettings)}
+                className="btn-secondary flex items-center space-x-2"
+              >
+                <Settings className="h-4 w-4" />
+                <span>Settings</span>
+              </button>
+              
+              <div className="flex items-center space-x-2">
+                <div className={`w-2 h-2 rounded-full ${isInitialized ? 'bg-green-500' : 'bg-yellow-500'}`} />
+                <span className="text-sm text-gray-600">
+                  {isInitialized ? 'Ready' : 'Initializing...'}
+                </span>
+                {!isInitialized && (
+                  <div className="flex items-center space-x-1">
+                    <div className="w-3 h-3 border-2 border-primary-500 border-t-transparent rounded-full animate-spin"></div>
+                    <button
+                      onClick={() => window.location.reload()}
+                      className="text-xs text-primary-600 hover:text-primary-800 underline"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          {/* Left Panel - File Upload & Controls */}
+          <div className="lg:col-span-1 space-y-6">
+            {/* File Upload */}
+            <div className="card">
+              <h2 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
+                <Upload className="h-5 w-5 mr-2" />
+                Upload Media File
+              </h2>
+              <FileUpload 
+                onFileUpload={handleFileUpload}
+                file={file}
+                disabled={isTranscribing}
+              />
+            </div>
+
+            {/* Transcription Controls */}
+            <div className="card">
+              <h2 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
+                <Play className="h-5 w-5 mr-2" />
+                Transcription Controls
+              </h2>
+              
+              <div className="space-y-4">
+                <button
+                  onClick={handleTranscribe}
+                  disabled={!file || isTranscribing || !isInitialized}
+                  className="w-full btn-primary disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center space-x-2"
+                  title={!isInitialized ? 'Transcription system is still initializing' : ''}
+                >
+                  {isTranscribing ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <span>Transcribing...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Mic className="h-4 w-4" />
+                      <span>Start Transcription</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  onClick={resetAll}
+                  disabled={isTranscribing}
+                  className="w-full btn-secondary disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center space-x-2"
+                >
+                  <RotateCcw className="h-4 w-4" />
+                  <span>Reset All</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Settings Panel */}
+            {showSettings && (
+              <div className="card">
+                <SettingsPanel
+                  settings={settings}
+                  onSettingsChange={setSettings}
+                />
+              </div>
+            )}
+          </div>
+
+          {/* Right Panel - Progress & Results */}
+          <div className="lg:col-span-2 space-y-6">
+            {/* Progress Indicator */}
+            {isTranscribing && (
+              <div className="card">
+                <h2 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
+                  <Loader2 className="h-5 w-5 mr-2 animate-spin" />
+                  Transcription Progress
+                </h2>
+                <ProgressIndicator progress={progress} />
+              </div>
+            )}
+
+            {/* Results */}
+            {results && (
+              <div className="card">
+                <div className="flex justify-between items-center mb-4">
+                  <h2 className="text-lg font-semibold text-gray-900 flex items-center">
+                    <FileText className="h-5 w-5 mr-2" />
+                    Transcription Results
+                  </h2>
+                  
+                  <div className="flex space-x-2">
+                    <button
+                      onClick={() => handleDownload('txt')}
+                      className="btn-secondary flex items-center space-x-1 text-sm"
+                    >
+                      <Download className="h-4 w-4" />
+                      <span>TXT</span>
+                    </button>
+                    <button
+                      onClick={() => handleDownload('srt')}
+                      className="btn-secondary flex items-center space-x-1 text-sm"
+                    >
+                      <Download className="h-4 w-4" />
+                      <span>SRT</span>
+                    </button>
+                  </div>
+                </div>
+                
+                <TranscriptionResults 
+                  results={results}
+                  onTranslate={handleTranslate}
+                />
+              </div>
+            )}
+
+            {/* Welcome Message */}
+            {!file && !results && !isTranscribing && (
+              <div className="card text-center py-12">
+                <div className="max-w-md mx-auto">
+                  <div className="bg-primary-100 p-4 rounded-full w-16 h-16 mx-auto mb-4 flex items-center justify-center">
+                    <Mic className="h-8 w-8 text-primary-600" />
+                  </div>
+                  <h3 className="text-xl font-semibold text-gray-900 mb-2">
+                    Welcome to Bilingual Transcription System
+                  </h3>
+                  <p className="text-gray-600 mb-6">
+                    Upload an audio or video file to get started with transcription. 
+                    The system supports both Urdu and English languages with automatic translation.
+                  </p>
+                  <div className="flex justify-center space-x-4 text-sm text-gray-500">
+                    <div className="flex items-center">
+                      <CheckCircle className="h-4 w-4 mr-1" />
+                      <span>Urdu & English</span>
+                    </div>
+                    <div className="flex items-center">
+                      <CheckCircle className="h-4 w-4 mr-1" />
+                      <span>Auto Translation</span>
+                    </div>
+                    <div className="flex items-center">
+                      <CheckCircle className="h-4 w-4 mr-1" />
+                      <span>Multiple Formats</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+export default App;

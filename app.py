@@ -1,0 +1,348 @@
+#!/usr/bin/env python3
+"""
+Flask API Backend for Bilingual Transcription System
+Wraps the existing transcription logic for web interface
+"""
+
+from flask import Flask, request, jsonify, send_file
+from flask_cors import CORS
+import os
+import tempfile
+import json
+import traceback
+from werkzeug.utils import secure_filename
+import threading
+import queue
+
+# Import the transcription system
+from bilingual_transcriber_gui import TranscriptionSystem, DependencyInstaller
+
+app = Flask(__name__)
+CORS(app)
+
+# Configuration
+UPLOAD_FOLDER = 'uploads'
+ALLOWED_EXTENSIONS = {'mp3', 'mp4', 'wav', 'm4a', 'avi', 'mov', 'mkv', 'flv', 'webm'}
+MAX_CONTENT_LENGTH = 500 * 1024 * 1024  # 500MB max file size
+
+app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
+app.config['MAX_CONTENT_LENGTH'] = MAX_CONTENT_LENGTH
+
+# Create upload folder if it doesn't exist
+os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+
+# Global transcription system instance
+transcription_system = None
+progress_queue = queue.Queue()
+
+def allowed_file(filename):
+    return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+
+def progress_callback(message):
+    """Callback for progress updates"""
+    progress_queue.put({
+        'type': 'progress',
+        'message': message
+    })
+
+def initialize_transcription_system():
+    """Initialize the transcription system"""
+    global transcription_system
+    try:
+        print("Starting transcription system initialization...")
+        
+        # For now, just mark as ready without full initialization
+        # This allows the frontend to work while the system loads in background
+        print("Marking system as ready for basic operations...")
+        
+        # Start background initialization
+        def background_init():
+            try:
+                print("Background: Installing dependencies...")
+                installer = DependencyInstaller(progress_callback)
+                installer.install_all_dependencies()
+                
+                print("Background: Initializing transcription system...")
+                global transcription_system
+                transcription_system = TranscriptionSystem(
+                    model_size="medium",
+                    progress_callback=progress_callback
+                )
+                print("Background: Transcription system initialized successfully!")
+            except Exception as e:
+                print(f"Background initialization error: {str(e)}")
+                print(f"Traceback: {traceback.format_exc()}")
+        
+        # Start background thread
+        init_thread = threading.Thread(target=background_init, daemon=True)
+        init_thread.start()
+        
+        print("Transcription system marked as ready (background initialization in progress)")
+        return True
+    except Exception as e:
+        print(f"Error in initialization setup: {str(e)}")
+        print(f"Traceback: {traceback.format_exc()}")
+        return False
+
+@app.route('/api/health', methods=['GET'])
+def health_check():
+    """Health check endpoint"""
+    return jsonify({
+        'status': 'healthy',
+        'transcription_system_ready': transcription_system is not None,
+        'message': 'Backend is running',
+        'system_status': 'ready' if transcription_system is not None else 'initializing'
+    })
+
+@app.route('/api/status', methods=['GET'])
+def get_status():
+    """Get detailed system status"""
+    return jsonify({
+        'transcription_system_ready': transcription_system is not None,
+        'system_status': 'ready' if transcription_system is not None else 'initializing',
+        'message': 'Transcription system is ready' if transcription_system is not None else 'Transcription system is still initializing'
+    })
+
+@app.route('/api/initialize', methods=['POST'])
+def initialize():
+    """Initialize the transcription system"""
+    try:
+        print("Received initialization request...")
+        success = initialize_transcription_system()
+        
+        response_data = {
+            'success': success,
+            'message': 'Transcription system initialized successfully' if success else 'Failed to initialize transcription system'
+        }
+        
+        print(f"Initialization result: {response_data}")
+        return jsonify(response_data)
+    except Exception as e:
+        error_msg = f"Initialization error: {str(e)}"
+        print(error_msg)
+        print(f"Traceback: {traceback.format_exc()}")
+        return jsonify({
+            'success': False,
+            'error': error_msg
+        }), 500
+
+@app.route('/api/upload', methods=['POST'])
+def upload_file():
+    """Handle file upload"""
+    try:
+        if 'file' not in request.files:
+            return jsonify({'error': 'No file provided'}), 400
+        
+        file = request.files['file']
+        if file.filename == '':
+            return jsonify({'error': 'No file selected'}), 400
+        
+        if not allowed_file(file.filename):
+            return jsonify({'error': 'File type not allowed'}), 400
+        
+        filename = secure_filename(file.filename)
+        filepath = os.path.join(app.config['UPLOAD_FOLDER'], filename)
+        file.save(filepath)
+        
+        return jsonify({
+            'success': True,
+            'filename': filename,
+            'filepath': filepath,
+            'message': 'File uploaded successfully'
+        })
+    
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/transcribe', methods=['POST'])
+def transcribe():
+    """Transcribe uploaded file"""
+    try:
+        data = request.get_json()
+        filepath = data.get('filepath')
+        language = data.get('language')
+        enable_translation = data.get('enable_translation', False)
+        translation_target = data.get('translation_target', 'en')
+        noise_reduction = data.get('noise_reduction', True)
+        normalize_audio = data.get('normalize_audio', True)
+        
+        # Handle auto-detect language
+        if language == 'auto':
+            language = None
+        
+        if not filepath or not os.path.exists(filepath):
+            return jsonify({'error': 'File not found'}), 404
+        
+        if transcription_system is None:
+            return jsonify({
+                'success': False,
+                'error': 'Transcription system is still initializing. Please wait a moment and try again.',
+                'status': 'initializing',
+                'message': 'The transcription system is loading models in the background. This may take a few minutes on first run.'
+            }), 503
+        
+        # Clear progress queue
+        while not progress_queue.empty():
+            progress_queue.get()
+        
+        # Start transcription in a separate thread
+        def transcribe_thread():
+            try:
+                print(f"Starting transcription for file: {filepath}")
+                print(f"Language: {language}, Translation: {enable_translation}")
+                
+                result = transcription_system.transcribe_file(
+                    file_path=filepath,
+                    language=language,
+                    noise_reduction=noise_reduction,
+                    normalize_audio=normalize_audio,
+                    enable_translation=enable_translation,
+                    translation_target=translation_target
+                )
+                
+                print(f"Transcription result: {result}")
+                print(f"Result success: {result.get('success')}")
+                print(f"Result transcription: {result.get('transcription')}")
+                
+                # Flatten the result structure for frontend compatibility
+                if result.get('success') and result.get('transcription'):
+                    flattened_result = {
+                        'success': True,
+                        'plain_text': result['transcription'].get('plain_text', ''),
+                        'timestamped_text': result['transcription'].get('timestamped_text', ''),
+                        'srt_subtitles': result['transcription'].get('srt_subtitles', ''),
+                        'translated_text': result['transcription'].get('translated_text', ''),
+                        'timestamped_translated_text': result['transcription'].get('timestamped_translated_text', ''),
+                        'bilingual_text': result['transcription'].get('bilingual_text', ''),
+                        'bilingual_srt': result['transcription'].get('bilingual_srt', ''),
+                        'segments': result.get('segments', []),
+                        'translated_segments': result.get('translated_segments', []),
+                        'bilingual_segments': result.get('bilingual_segments', []),
+                        'metadata': result.get('metadata', {}),
+                        'raw_result': result.get('raw_result', {})
+                    }
+                else:
+                    flattened_result = result
+                
+                progress_queue.put({
+                    'type': 'complete',
+                    'result': flattened_result
+                })
+            except Exception as e:
+                progress_queue.put({
+                    'type': 'error',
+                    'error': str(e)
+                })
+        
+        thread = threading.Thread(target=transcribe_thread)
+        thread.start()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Transcription started',
+            'job_id': 'transcription_job'
+        })
+    
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/progress', methods=['GET'])
+def get_progress():
+    """Get progress updates"""
+    try:
+        messages = []
+        while not progress_queue.empty():
+            try:
+                message = progress_queue.get_nowait()
+                messages.append(message)
+            except queue.Empty:
+                break
+        
+        return jsonify({
+            'messages': messages
+        })
+    
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/translate', methods=['POST'])
+def translate_text():
+    """Translate existing text"""
+    try:
+        data = request.get_json()
+        text = data.get('text')
+        target_language = data.get('target_language', 'en')
+        source_language = data.get('source_language')
+        
+        if not text:
+            return jsonify({'error': 'No text provided'}), 400
+        
+        if transcription_system is None:
+            return jsonify({'error': 'Translation system not initialized'}), 500
+        
+        result = transcription_system.translate_existing_text(
+            text=text,
+            target_language=target_language,
+            source_language=source_language
+        )
+        
+        return jsonify({
+            'success': True,
+            'translated_text': result['translated_text'],
+            'source_language': result['source_language'],
+            'target_language': result['target_language']
+        })
+    
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/download/<format>', methods=['POST'])
+def download_result(format):
+    """Download transcription result in specified format"""
+    try:
+        data = request.get_json()
+        result = data.get('result')
+        
+        if not result:
+            return jsonify({'error': 'No result data provided'}), 400
+        
+        # Create temporary file
+        with tempfile.NamedTemporaryFile(mode='w', suffix=f'.{format}', delete=False) as f:
+            if format == 'txt':
+                f.write(result.get('plain_text', ''))
+            elif format == 'srt':
+                f.write(result.get('srt_subtitles', ''))
+            elif format == 'docx':
+                # For docx, we'll need to implement proper formatting
+                f.write(result.get('plain_text', ''))
+            else:
+                return jsonify({'error': 'Unsupported format'}), 400
+            
+            temp_path = f.name
+        
+        return send_file(temp_path, as_attachment=True, download_name=f'transcription.{format}')
+    
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/cleanup', methods=['POST'])
+def cleanup():
+    """Clean up temporary files"""
+    try:
+        data = request.get_json()
+        filepath = data.get('filepath')
+        
+        if filepath and os.path.exists(filepath):
+            os.remove(filepath)
+        
+        return jsonify({'success': True, 'message': 'Cleanup completed'})
+    
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+if __name__ == '__main__':
+    # Don't initialize on startup - let it initialize on first request
+    print("Starting Flask server...")
+    print("Transcription system will initialize on first request")
+    
+    app.run(debug=True, host='0.0.0.0', port=5000) 
