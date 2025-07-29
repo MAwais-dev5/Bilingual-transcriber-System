@@ -406,6 +406,7 @@ function App() {
                   <AnalyticsDashboard 
                     analytics={results.analytics}
                     speakerSegments={results.speaker_segments}
+                    metadata={results.metadata}
                   />
                 </div>
 
@@ -529,6 +530,7 @@ function App() {
                 <TranscriptionResults 
                   results={translationResults}
                   onTranslate={handleTranslate}
+                  isTranslationResults={true}
                 />
               </div>
             )}

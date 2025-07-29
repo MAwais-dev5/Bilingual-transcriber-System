@@ -437,16 +437,30 @@ class AnalyticsEngine:
     def _calculate_basic_stats(self, result, segments):
         """Calculate basic transcription statistics"""
         total_text = result.get('text', '')
-        total_duration = result.get('segments', [{}])[-1].get('end', 0) if result.get('segments') else 0
+        
+        # Calculate duration from segments more reliably
+        total_duration = 0
+        if segments:
+            # Find the maximum end time from all segments
+            total_duration = max(segment.get('end', 0) for segment in segments)
+        elif result.get('segments'):
+            # Fallback to original result segments if processed segments are empty
+            total_duration = max(segment.get('end', 0) for segment in result.get('segments', []))
+        
+        # Count words more accurately
+        total_words = len(total_text.split()) if total_text else 0
+        
+        # Calculate words per minute
+        words_per_minute = (total_words / total_duration * 60) if total_duration > 0 else 0
         
         return {
             'total_duration_seconds': total_duration,
             'total_duration_formatted': self._format_duration(total_duration),
-            'total_words': len(total_text.split()),
-            'total_characters': len(total_text),
+            'total_words': total_words,
+            'total_characters': len(total_text) if total_text else 0,
             'total_segments': len(segments),
-            'words_per_minute': (len(total_text.split()) / total_duration * 60) if total_duration > 0 else 0,
-            'characters_per_minute': (len(total_text) / total_duration * 60) if total_duration > 0 else 0
+            'words_per_minute': words_per_minute,
+            'characters_per_minute': (len(total_text) / total_duration * 60) if total_duration > 0 and total_text else 0
         }
     
     def _calculate_language_stats(self, segments):
@@ -532,8 +546,8 @@ class AnalyticsEngine:
         """Calculate processing performance metrics"""
         return {
             'detected_language': result.get('language', 'unknown'),
-            'processing_time': getattr(result, 'processing_time', 0),
-            'model_used': getattr(result, 'model_used', 'unknown')
+            'processing_time': result.get('processing_time', 0),
+            'model_used': result.get('model_used', 'Whisper medium')
         }
     
     def _format_duration(self, seconds):
@@ -592,6 +606,9 @@ class TranscriptionEngine:
             print(f"Transcribing audio file: {audio_path}")
             print(f"Language: {language}, Task: {task}")
 
+            import time
+            start_time = time.time()
+
             options = {
                 "task": task,
                 "fp16": False,
@@ -603,10 +620,18 @@ class TranscriptionEngine:
 
             result = self.model.transcribe(audio_path, **options)
             
+            end_time = time.time()
+            processing_time = end_time - start_time
+            
+            # Add processing information to result
+            result['processing_time'] = processing_time
+            result['model_used'] = f"Whisper {self.model_size}"
+            
             print(f"Whisper result: {result}")
             print(f"Result text: {result.get('text', 'NO TEXT')}")
             print(f"Result segments: {len(result.get('segments', []))}")
             print(f"Detected language: {result.get('language', 'unknown')}")
+            print(f"Processing time: {processing_time:.2f} seconds")
 
             if self.progress_callback:
                 self.progress_callback("✅ Transcription completed!")
@@ -1754,7 +1779,8 @@ class TranscriptionSystem:
             'transcription_date': datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             'detected_language': result.get('language', 'Unknown'),
             'duration': f"{result.get('duration', 0):.2f} seconds",
-            'model_used': f"Whisper {self.transcription_engine.model_size}",
+            'model_used': result.get('model_used', f"Whisper {self.transcription_engine.model_size}"),
+            'processing_time': f"{result.get('processing_time', 0):.2f} seconds",
             'system': "National Assembly Transcription System v2.1 (Phase 1 Enhanced)"
         }
         

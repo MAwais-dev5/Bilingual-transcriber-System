@@ -10,7 +10,10 @@ import {
   Target
 } from 'lucide-react';
 
-const AnalyticsDashboard = ({ analytics, speakerSegments }) => {
+const AnalyticsDashboard = ({ analytics, speakerSegments, metadata }) => {
+  // Debug logging
+  console.log('Analytics Dashboard Props:', { analytics, speakerSegments, metadata });
+  
   if (!analytics) {
     return (
       <div className="bg-white rounded-lg shadow-md p-6">
@@ -18,12 +21,45 @@ const AnalyticsDashboard = ({ analytics, speakerSegments }) => {
           <BarChart3 className="w-5 h-5 mr-2" />
           Analytics Dashboard
         </h3>
-        <p className="text-gray-500">No analytics data available</p>
+        {metadata ? (
+          <div className="space-y-4">
+            <p className="text-gray-500">Limited analytics data available</p>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="bg-blue-50 rounded-lg p-4">
+                <div className="flex items-center">
+                  <Clock className="w-8 h-8 text-blue-600" />
+                  <div className="ml-3">
+                    <p className="text-sm font-medium text-blue-600">Duration</p>
+                    <p className="text-lg font-semibold text-gray-900">
+                      {metadata.duration || 'N/A'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <div className="bg-green-50 rounded-lg p-4">
+                <div className="flex items-center">
+                  <FileText className="w-8 h-8 text-green-600" />
+                  <div className="ml-3">
+                    <p className="text-sm font-medium text-green-600">Model Used</p>
+                    <p className="text-lg font-semibold text-gray-900">
+                      {metadata.model_used || 'N/A'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <p className="text-gray-500">No analytics data available</p>
+        )}
       </div>
     );
   }
 
   const { basic_stats, language_stats, speaker_stats, quality_metrics } = analytics;
+  
+  // Debug logging for basic stats
+  console.log('Basic Stats:', basic_stats);
 
   return (
     <div className="bg-white rounded-lg shadow-md p-6">
@@ -42,6 +78,9 @@ const AnalyticsDashboard = ({ analytics, speakerSegments }) => {
               <p className="text-lg font-semibold text-gray-900">
                 {basic_stats?.total_duration_formatted || '0:00'}
               </p>
+              <p className="text-xs text-gray-500">
+                Raw: {basic_stats?.total_duration_seconds || 0}s
+              </p>
             </div>
           </div>
         </div>
@@ -53,6 +92,9 @@ const AnalyticsDashboard = ({ analytics, speakerSegments }) => {
               <p className="text-sm font-medium text-green-600">Words</p>
               <p className="text-lg font-semibold text-gray-900">
                 {basic_stats?.total_words || 0}
+              </p>
+              <p className="text-xs text-gray-500">
+                Segments: {basic_stats?.total_segments || 0}
               </p>
             </div>
           </div>
@@ -186,27 +228,27 @@ const AnalyticsDashboard = ({ analytics, speakerSegments }) => {
       )}
 
       {/* Processing Information */}
-      {analytics.processing_metrics && (
-        <div>
-          <h4 className="text-md font-semibold text-gray-700 mb-3">Processing Information</h4>
-          <div className="bg-gray-50 rounded-lg p-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-              <div>
-                <p className="text-gray-600">Model Used</p>
-                <p className="font-semibold text-gray-900">
-                  {analytics.processing_metrics.model_used || 'Whisper'}
-                </p>
-              </div>
-              <div>
-                <p className="text-gray-600">Processing Time</p>
-                <p className="font-semibold text-gray-900">
-                  {analytics.processing_metrics.processing_time?.toFixed(2) || 'N/A'}s
-                </p>
-              </div>
+      <div>
+        <h4 className="text-md font-semibold text-gray-700 mb-3">Processing Information</h4>
+        <div className="bg-gray-50 rounded-lg p-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+            <div>
+              <p className="text-gray-600">Model Used</p>
+              <p className="font-semibold text-gray-900">
+                {analytics.processing_metrics?.model_used || metadata?.model_used || 'Whisper medium'}
+              </p>
+            </div>
+            <div>
+              <p className="text-gray-600">Processing Time</p>
+              <p className="font-semibold text-gray-900">
+                {analytics.processing_metrics?.processing_time ? 
+                  `${analytics.processing_metrics.processing_time.toFixed(2)}s` : 
+                  metadata?.processing_time || 'N/A'}
+              </p>
             </div>
           </div>
         </div>
-      )}
+      </div>
     </div>
   );
 };

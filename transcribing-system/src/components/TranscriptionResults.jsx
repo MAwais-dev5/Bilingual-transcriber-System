@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Languages, Copy, CheckCircle, Clock, User, FileText } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 
-const TranscriptionResults = ({ results, onTranslate }) => {
+const TranscriptionResults = ({ results, onTranslate, isTranslationResults = false }) => {
   const [activeTab, setActiveTab] = useState('plain');
   const [copied, setCopied] = useState(false);
 
@@ -77,9 +77,11 @@ const TranscriptionResults = ({ results, onTranslate }) => {
   const renderTimestamped = () => (
     <div className="space-y-4">
       <div className="flex justify-between items-center">
-        <h4 className="text-sm font-medium text-gray-700">Timestamped Text</h4>
+        <h4 className="text-sm font-medium text-gray-700">
+          {isTranslationResults ? 'Translated Timestamped Text' : 'Timestamped Text'}
+        </h4>
         <button
-          onClick={() => copyToClipboard(results.timestamped_text)}
+          onClick={() => copyToClipboard(isTranslationResults ? results.timestamped_translated_text : results.timestamped_text)}
           className="btn-secondary flex items-center space-x-1 text-sm"
         >
           {copied ? <CheckCircle className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
@@ -108,7 +110,9 @@ const TranscriptionResults = ({ results, onTranslate }) => {
   const renderSubtitles = () => (
     <div className="space-y-4">
       <div className="flex justify-between items-center">
-        <h4 className="text-sm font-medium text-gray-700">SRT Subtitles</h4>
+        <h4 className="text-sm font-medium text-gray-700">
+          {isTranslationResults ? 'Bilingual SRT Subtitles' : 'SRT Subtitles'}
+        </h4>
         <button
           onClick={() => copyToClipboard(results.srt_subtitles)}
           className="btn-secondary flex items-center space-x-1 text-sm"
@@ -145,21 +149,22 @@ const TranscriptionResults = ({ results, onTranslate }) => {
     </div>
   );
 
-  const renderBilingual = () => (
-    <div className="space-y-4">
-      <div className="flex justify-between items-center">
-        <h4 className="text-sm font-medium text-gray-700">Bilingual Text</h4>
-        <button
-          onClick={() => copyToClipboard(results.bilingual_text)}
-          className="btn-secondary flex items-center space-x-1 text-sm"
-        >
-          {copied ? <CheckCircle className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-          <span>{copied ? 'Copied!' : 'Copy'}</span>
-        </button>
-      </div>
-      <div className="bg-gray-50 rounded-lg p-4 max-h-96 overflow-y-auto">
-        <div className="space-y-3">
-          {results.bilingual_segments?.map((segment, index) => (
+  const renderBilingual = () => {
+    return (
+      <div className="space-y-4">
+        <div className="flex justify-between items-center">
+          <h4 className="text-sm font-medium text-gray-700">Bilingual Text</h4>
+          <button
+            onClick={() => copyToClipboard(results.bilingual_text)}
+            className="btn-secondary flex items-center space-x-1 text-sm"
+          >
+            {copied ? <CheckCircle className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+            <span>{copied ? 'Copied!' : 'Copy'}</span>
+          </button>
+        </div>
+        <div className="bg-gray-50 rounded-lg p-4 max-h-96 overflow-y-auto">
+          <div className="space-y-3">
+            {results.bilingual_segments?.map((segment, index) => (
             <div key={index} className="p-3 rounded bg-white border-l-4 border-primary-500">
               <div className="flex items-start space-x-3">
                 <div className="flex-shrink-0">
@@ -181,7 +186,8 @@ const TranscriptionResults = ({ results, onTranslate }) => {
         </div>
       </div>
     </div>
-  );
+    );
+  };
 
   const tabs = [
     { id: 'plain', label: 'Plain Text', icon: FileText },
@@ -189,9 +195,24 @@ const TranscriptionResults = ({ results, onTranslate }) => {
     { id: 'subtitles', label: 'Subtitles', icon: Languages },
   ];
 
+  // Remove plain text tab for translation results
+  if (isTranslationResults) {
+    tabs.shift(); // Remove the first tab (plain text)
+    // Set default active tab to translated if plain text was active
+    if (activeTab === 'plain') {
+      setActiveTab('translated');
+    }
+  }
+
   // Add translation tabs if available
   if (results.translated_text) {
-    tabs.push({ id: 'translated', label: 'Translated', icon: Languages });
+    if (isTranslationResults) {
+      // For translation results, add translated tab at the beginning
+      tabs.unshift({ id: 'translated', label: 'Translated', icon: Languages });
+    } else {
+      // For transcription results, add at the end
+      tabs.push({ id: 'translated', label: 'Translated', icon: Languages });
+    }
   }
   if (results.bilingual_text) {
     tabs.push({ id: 'bilingual', label: 'Bilingual', icon: Languages });
@@ -226,7 +247,7 @@ const TranscriptionResults = ({ results, onTranslate }) => {
 
       {/* Tab Content */}
       <div className="mt-4">
-        {activeTab === 'plain' && renderPlainText()}
+        {activeTab === 'plain' && !isTranslationResults && renderPlainText()}
         {activeTab === 'timestamped' && renderTimestamped()}
         {activeTab === 'subtitles' && renderSubtitles()}
         {activeTab === 'translated' && renderTranslated()}

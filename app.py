@@ -307,6 +307,25 @@ def translate_text():
                     bilingual_text = transcription_system.formatter.format_bilingual_text(segments, translated_segments)
                     bilingual_srt = transcription_system.formatter.format_bilingual_srt(segments, translated_segments)
                     
+                    # Format bilingual segments for frontend
+                    bilingual_segments = []
+                    for orig_seg, trans_seg in zip(segments, translated_segments):
+                        bilingual_segments.append({
+                            'start': orig_seg['start'],
+                            'end': orig_seg['end'],
+                            'original': orig_seg['text'],
+                            'translated': trans_seg['translated_text']
+                        })
+                    
+                    # Format translated segments for frontend compatibility
+                    formatted_translated_segments = []
+                    for seg in translated_segments:
+                        formatted_translated_segments.append({
+                            'start': seg['start'],
+                            'end': seg['end'],
+                            'text': seg['translated_text']
+                        })
+                    
                     result = {
                         'success': True,
                         'translated_text': translated_text,
@@ -314,7 +333,10 @@ def translate_text():
                         'bilingual_text': bilingual_text,
                         'bilingual_srt': bilingual_srt,
                         'translated_segments': translated_segments,
-                        'bilingual_segments': list(zip(segments, translated_segments)),
+                        'bilingual_segments': bilingual_segments,
+                        # Add frontend-compatible data
+                        'segments': formatted_translated_segments,
+                        'srt_subtitles': bilingual_srt,
                         'source_language': source_language,
                         'target_language': target_language
                     }
