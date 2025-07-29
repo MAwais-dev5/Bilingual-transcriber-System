@@ -19,6 +19,8 @@ import FileUpload from './components/FileUpload';
 import TranscriptionResults from './components/TranscriptionResults';
 import ProgressIndicator from './components/ProgressIndicator';
 import SettingsPanel from './components/SettingsPanel';
+import AnalyticsDashboard from './components/AnalyticsDashboard';
+import ExportOptions from './components/ExportOptions';
 import { transcribeAPI } from './services/api';
 
 function App() {
@@ -32,7 +34,8 @@ function App() {
     language: 'auto',
     noiseReduction: true,
     normalizeAudio: true,
-    modelSize: 'medium'
+    modelSize: 'medium',
+    enableSpeakerDiarization: true  // Phase 1 enhancement
   });
   const [showSettings, setShowSettings] = useState(false);
   const [isInitialized, setIsInitialized] = useState(false);
@@ -175,10 +178,11 @@ function App() {
         throw new Error(uploadResponse.error);
       }
 
-      // Start transcription
+      // Start transcription with Phase 1 enhancements
       const transcribeResponse = await transcribeAPI.transcribe({
         filepath: uploadResponse.filepath,
-        ...settings
+        ...settings,
+        enable_speaker_diarization: settings.enableSpeakerDiarization
       });
 
       if (!transcribeResponse.success) {
@@ -396,35 +400,37 @@ function App() {
 
             {/* Results */}
             {results && (
-              <div className="card">
-                <div className="flex justify-between items-center mb-4">
-                  <h2 className="text-lg font-semibold text-gray-900 flex items-center">
-                    <FileText className="h-5 w-5 mr-2" />
-                    Transcription Results
-                  </h2>
-                  
-                  <div className="flex space-x-2">
-                    <button
-                      onClick={() => handleDownload('txt')}
-                      className="btn-secondary flex items-center space-x-1 text-sm"
-                    >
-                      <Download className="h-4 w-4" />
-                      <span>TXT</span>
-                    </button>
-                    <button
-                      onClick={() => handleDownload('srt')}
-                      className="btn-secondary flex items-center space-x-1 text-sm"
-                    >
-                      <Download className="h-4 w-4" />
-                      <span>SRT</span>
-                    </button>
-                  </div>
+              <div className="space-y-6">
+                {/* Analytics Dashboard */}
+                <div className="card">
+                  <AnalyticsDashboard 
+                    analytics={results.analytics}
+                    speakerSegments={results.speaker_segments}
+                  />
                 </div>
-                
-                <TranscriptionResults 
-                  results={results}
-                  onTranslate={handleTranslate}
-                />
+
+                {/* Export Options */}
+                <div className="card">
+                  <ExportOptions 
+                    results={results}
+                    onDownload={handleDownload}
+                  />
+                </div>
+
+                {/* Transcription Results */}
+                <div className="card">
+                  <div className="flex justify-between items-center mb-4">
+                    <h2 className="text-lg font-semibold text-gray-900 flex items-center">
+                      <FileText className="h-5 w-5 mr-2" />
+                      Transcription Results
+                    </h2>
+                  </div>
+                  
+                  <TranscriptionResults 
+                    results={results}
+                    onTranslate={handleTranslate}
+                  />
+                </div>
               </div>
             )}
 

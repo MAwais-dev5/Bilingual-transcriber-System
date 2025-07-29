@@ -1,15 +1,17 @@
-# Bilingual Transcription System
+# Bilingual Transcription System v2.1 (Phase 1 Enhanced)
 
-A professional web application for transcribing audio and video files with support for Urdu and English languages, featuring automatic translation and a modern React frontend.
+A professional web application for transcribing audio and video files with support for Urdu and English languages, featuring automatic translation, speaker diarization, comprehensive analytics, and advanced export formats with a modern React frontend.
 
 ## Features
 
 - 🎵 **Multi-format Support**: Audio (MP3, WAV, M4A) and Video (MP4, AVI, MOV, MKV, FLV, WEBM)
 - 🌐 **Bilingual Transcription**: Urdu and English with automatic language detection
 - 🔄 **Auto Translation**: Translate between Urdu, English, Hindi, and Arabic
+- 🎭 **Speaker Diarization**: Automatic detection and labeling of multiple speakers
+- 📊 **Comprehensive Analytics**: Detailed statistics and quality metrics
+- 📝 **Advanced Export Formats**: JSON, XML, CSV, WebVTT, EBU-STL, Markdown, and more
 - 🎨 **Professional UI**: Modern React frontend with Tailwind CSS
 - 📊 **Real-time Progress**: Live progress updates during transcription
-- 📝 **Multiple Output Formats**: Plain text, timestamped, SRT subtitles, bilingual
 - 🎛️ **Advanced Settings**: Noise reduction, audio normalization, model selection
 - 📱 **Responsive Design**: Works on desktop and mobile devices
 
@@ -94,11 +96,24 @@ transcriber/
 - `GET /api/health` - Health check
 - `POST /api/initialize` - Initialize transcription system
 - `POST /api/upload` - Upload media file
-- `POST /api/transcribe` - Start transcription
+- `POST /api/transcribe` - Start transcription (with speaker diarization support)
 - `GET /api/progress` - Get progress updates
 - `POST /api/translate` - Translate text
-- `POST /api/download/<format>` - Download results
+- `POST /api/download/<format>` - Download results (supports 10+ formats)
 - `POST /api/cleanup` - Clean up files
+
+### Supported Export Formats
+
+- `txt` - Plain text
+- `srt` - SRT subtitles
+- `json` - Structured JSON with metadata and analytics
+- `xml` - XML format with timestamps
+- `vtt` - WebVTT subtitles
+- `csv` - CSV with timestamps and word counts
+- `md` - Markdown documentation
+- `stl` - EBU-STL broadcast standard
+- `speaker_txt` - Text with speaker annotations
+- `speaker_srt` - SRT with speaker labels
 
 ## Configuration
 

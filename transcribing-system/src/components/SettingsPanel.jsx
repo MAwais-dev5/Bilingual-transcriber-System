@@ -1,4 +1,4 @@
-import { Languages, Volume2, Settings as SettingsIcon } from 'lucide-react';
+import { Languages, Volume2, Settings as SettingsIcon, Users } from 'lucide-react';
 
 const SettingsPanel = ({ settings, onSettingsChange }) => {
   const handleChange = (key, value) => {
@@ -91,6 +91,30 @@ const SettingsPanel = ({ settings, onSettingsChange }) => {
         </p>
       </div>
 
+      {/* Phase 1 Enhancements */}
+      <div className="space-y-3">
+        <h4 className="text-sm font-medium text-gray-700 flex items-center">
+          <Users className="h-4 w-4 mr-2" />
+          Advanced Features (Phase 1)
+        </h4>
+        
+        <div className="flex items-center">
+          <input
+            type="checkbox"
+            id="enableSpeakerDiarization"
+            checked={settings.enableSpeakerDiarization}
+            onChange={(e) => handleChange('enableSpeakerDiarization', e.target.checked)}
+            className="h-4 w-4 text-primary-600 focus:ring-primary-500 border-gray-300 rounded"
+          />
+          <label htmlFor="enableSpeakerDiarization" className="ml-2 block text-sm text-gray-700">
+            Speaker Diarization
+          </label>
+        </div>
+        <p className="text-xs text-gray-500 ml-6">
+          Detect and label different speakers in the audio
+        </p>
+      </div>
+
       {/* Info Section */}
       <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
         <h4 className="text-sm font-medium text-blue-900 mb-2">Tips:</h4>
@@ -99,6 +123,7 @@ const SettingsPanel = ({ settings, onSettingsChange }) => {
           <li>• Translation is available after transcription is complete</li>
           <li>• Noise reduction improves accuracy for noisy audio</li>
           <li>• Medium model offers best balance of speed and accuracy</li>
+          <li>• Speaker diarization identifies different speakers automatically</li>
         </ul>
       </div>
     </div>

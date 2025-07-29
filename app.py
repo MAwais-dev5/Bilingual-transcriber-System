@@ -163,6 +163,7 @@ def transcribe():
         language = data.get('language')
         noise_reduction = data.get('noise_reduction', True)
         normalize_audio = data.get('normalize_audio', True)
+        enable_speaker_diarization = data.get('enable_speaker_diarization', True)  # Phase 1 enhancement
         
         # Handle auto-detect language
         if language == 'auto':
@@ -193,14 +194,15 @@ def transcribe():
                     file_path=filepath,
                     language=language,
                     noise_reduction=noise_reduction,
-                    normalize_audio=normalize_audio
+                    normalize_audio=normalize_audio,
+                    enable_speaker_diarization=enable_speaker_diarization
                 )
                 
                 print(f"Transcription result: {result}")
                 print(f"Result success: {result.get('success')}")
                 print(f"Result transcription: {result.get('transcription')}")
                 
-                # Flatten the result structure for frontend compatibility
+                # Flatten the result structure for frontend compatibility with Phase 1 enhancements
                 if result.get('success') and result.get('transcription'):
                     flattened_result = {
                         'success': True,
@@ -209,7 +211,18 @@ def transcribe():
                         'srt_subtitles': result['transcription'].get('srt_subtitles', ''),
                         'segments': result.get('segments', []),
                         'metadata': result.get('metadata', {}),
-                        'raw_result': result.get('raw_result', {})
+                        'raw_result': result.get('raw_result', {}),
+                        # Phase 1 enhancements
+                        'speaker_segments': result.get('speaker_segments', []),
+                        'analytics': result.get('analytics', {}),
+                        'json': result['transcription'].get('json', ''),
+                        'xml': result['transcription'].get('xml', ''),
+                        'vtt': result['transcription'].get('vtt', ''),
+                        'csv': result['transcription'].get('csv', ''),
+                        'markdown': result['transcription'].get('markdown', ''),
+                        'ebu_stl': result['transcription'].get('ebu_stl', ''),
+                        'speaker_annotated_text': result['transcription'].get('speaker_annotated_text', ''),
+                        'speaker_annotated_srt': result['transcription'].get('speaker_annotated_srt', '')
                     }
                 else:
                     flattened_result = result
@@ -345,17 +358,33 @@ def download_result(format):
         if not result:
             return jsonify({'error': 'No result data provided'}), 400
         
-        # Create temporary file
-        with tempfile.NamedTemporaryFile(mode='w', suffix=f'.{format}', delete=False) as f:
+        # Create temporary file with Phase 1 enhanced formats
+        with tempfile.NamedTemporaryFile(mode='w', suffix=f'.{format}', delete=False, encoding='utf-8') as f:
             if format == 'txt':
                 f.write(result.get('plain_text', ''))
             elif format == 'srt':
                 f.write(result.get('srt_subtitles', ''))
+            elif format == 'json':
+                f.write(result.get('json', ''))
+            elif format == 'xml':
+                f.write(result.get('xml', ''))
+            elif format == 'vtt':
+                f.write(result.get('vtt', ''))
+            elif format == 'csv':
+                f.write(result.get('csv', ''))
+            elif format == 'md':
+                f.write(result.get('markdown', ''))
+            elif format == 'stl':
+                f.write(result.get('ebu_stl', ''))
+            elif format == 'speaker_txt':
+                f.write(result.get('speaker_annotated_text', ''))
+            elif format == 'speaker_srt':
+                f.write(result.get('speaker_annotated_srt', ''))
             elif format == 'docx':
                 # For docx, we'll need to implement proper formatting
                 f.write(result.get('plain_text', ''))
             else:
-                return jsonify({'error': 'Unsupported format'}), 400
+                return jsonify({'error': f'Unsupported format: {format}'}), 400
             
             temp_path = f.name
         
