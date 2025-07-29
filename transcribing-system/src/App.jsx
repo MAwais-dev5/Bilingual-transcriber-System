@@ -24,12 +24,12 @@ import { transcribeAPI } from './services/api';
 function App() {
   const [file, setFile] = useState(null);
   const [isTranscribing, setIsTranscribing] = useState(false);
+  const [isTranslating, setIsTranslating] = useState(false);
   const [progress, setProgress] = useState([]);
   const [results, setResults] = useState(null);
+  const [translationResults, setTranslationResults] = useState(null);
   const [settings, setSettings] = useState({
     language: 'auto',
-    enableTranslation: false,
-    translationTarget: 'en',
     noiseReduction: true,
     normalizeAudio: true,
     modelSize: 'medium'
@@ -98,7 +98,7 @@ function App() {
 
   // Poll for progress updates
   useEffect(() => {
-    if (!isTranscribing) return;
+    if (!isTranscribing && !isTranslating) return;
 
     const interval = setInterval(async () => {
       try {
@@ -109,16 +109,27 @@ function App() {
           // Check for completion
           const completeMessage = response.messages.find(msg => msg.type === 'complete');
           if (completeMessage) {
-            setIsTranscribing(false);
-            setResults(completeMessage.result);
-            toast.success('Transcription completed!');
+            if (isTranscribing) {
+              setIsTranscribing(false);
+              setResults(completeMessage.result);
+              toast.success('Transcription completed!');
+            } else if (isTranslating) {
+              setIsTranslating(false);
+              setTranslationResults(completeMessage.result);
+              toast.success('Translation completed!');
+            }
           }
           
           // Check for errors
           const errorMessage = response.messages.find(msg => msg.type === 'error');
           if (errorMessage) {
-            setIsTranscribing(false);
-            toast.error(`Transcription failed: ${errorMessage.error}`);
+            if (isTranscribing) {
+              setIsTranscribing(false);
+              toast.error(`Transcription failed: ${errorMessage.error}`);
+            } else if (isTranslating) {
+              setIsTranslating(false);
+              toast.error(`Translation failed: ${errorMessage.error}`);
+            }
           }
         }
       } catch (error) {
@@ -127,7 +138,7 @@ function App() {
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [isTranscribing]);
+  }, [isTranscribing, isTranslating]);
 
   const handleFileUpload = useCallback((uploadedFile) => {
     setFile(uploadedFile);
@@ -212,24 +223,42 @@ function App() {
     }
   };
 
-  const handleTranslate = async (text, targetLang) => {
+  const handleTranslate = async (targetLang) => {
+    if (!results) {
+      toast.error('No transcription results to translate');
+      return;
+    }
+
+    setIsTranslating(true);
+    setProgress([]);
+    setTranslationResults(null);
+
     try {
       const response = await transcribeAPI.translateText({
-        text,
+        text: results.plain_text,
+        segments: results.segments,
         target_language: targetLang
       });
-      return response.translated_text;
+
+      if (!response.success) {
+        throw new Error(response.error);
+      }
+
+      toast.success('Translation started!');
     } catch (error) {
-      toast.error('Translation failed');
-      throw error;
+      setIsTranslating(false);
+      toast.error(`Translation error: ${error.message}`);
+      console.error('Translation error:', error);
     }
   };
 
   const resetAll = () => {
     setFile(null);
     setResults(null);
+    setTranslationResults(null);
     setProgress([]);
     setIsTranscribing(false);
+    setIsTranslating(false);
   };
 
   return (
@@ -399,6 +428,105 @@ function App() {
               </div>
             )}
 
+            {/* Translation Section */}
+            {results && !translationResults && (
+              <div className="card">
+                <h2 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
+                  <Languages className="h-5 w-5 mr-2" />
+                  Translation
+                </h2>
+                
+                <div className="space-y-4">
+                  <p className="text-sm text-gray-600">
+                    Translate the transcribed text to another language:
+                  </p>
+                  
+                  <div className="flex space-x-2">
+                    <button
+                      onClick={() => handleTranslate('en')}
+                      disabled={isTranslating}
+                      className="btn-primary disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2"
+                    >
+                      {isTranslating ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <span>Translating...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Languages className="h-4 w-4" />
+                          <span>Translate to English</span>
+                        </>
+                      )}
+                    </button>
+                    
+                    <button
+                      onClick={() => handleTranslate('ur')}
+                      disabled={isTranslating}
+                      className="btn-primary disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2"
+                    >
+                      {isTranslating ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <span>Translating...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Languages className="h-4 w-4" />
+                          <span>Translate to Urdu</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Translation Progress */}
+            {isTranslating && (
+              <div className="card">
+                <h2 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
+                  <Loader2 className="h-5 w-5 mr-2 animate-spin" />
+                  Translation Progress
+                </h2>
+                <ProgressIndicator progress={progress} />
+              </div>
+            )}
+
+            {/* Translation Results */}
+            {translationResults && (
+              <div className="card">
+                <div className="flex justify-between items-center mb-4">
+                  <h2 className="text-lg font-semibold text-gray-900 flex items-center">
+                    <Languages className="h-5 w-5 mr-2" />
+                    Translation Results
+                  </h2>
+                  
+                  <div className="flex space-x-2">
+                    <button
+                      onClick={() => handleDownload('txt')}
+                      className="btn-secondary flex items-center space-x-1 text-sm"
+                    >
+                      <Download className="h-4 w-4" />
+                      <span>TXT</span>
+                    </button>
+                    <button
+                      onClick={() => handleDownload('srt')}
+                      className="btn-secondary flex items-center space-x-1 text-sm"
+                    >
+                      <Download className="h-4 w-4" />
+                      <span>SRT</span>
+                    </button>
+                  </div>
+                </div>
+                
+                <TranscriptionResults 
+                  results={translationResults}
+                  onTranslate={handleTranslate}
+                />
+              </div>
+            )}
+
             {/* Welcome Message */}
             {!file && !results && !isTranscribing && (
               <div className="card text-center py-12">
@@ -411,7 +539,7 @@ function App() {
                   </h3>
                   <p className="text-gray-600 mb-6">
                     Upload an audio or video file to get started with transcription. 
-                    The system supports both Urdu and English languages with automatic translation.
+                    After transcription, you can translate the text to your preferred language.
                   </p>
                   <div className="flex justify-center space-x-4 text-sm text-gray-500">
                     <div className="flex items-center">
@@ -420,7 +548,7 @@ function App() {
                     </div>
                     <div className="flex items-center">
                       <CheckCircle className="h-4 w-4 mr-1" />
-                      <span>Auto Translation</span>
+                      <span>Separate Translation</span>
                     </div>
                     <div className="flex items-center">
                       <CheckCircle className="h-4 w-4 mr-1" />

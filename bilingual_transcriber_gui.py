@@ -56,7 +56,7 @@ class DependencyInstaller:
         'soundfile',
         'numpy',
         'ffmpeg-python',
-        'googletrans==4.0.0rc1'
+        'googletrans==3.1.0a0'
     ]
     
     OPTIONAL_PACKAGES = [
@@ -327,10 +327,22 @@ class TranscriptionEngine:
         print(f"Processing segments from result: {result}")
         
         for segment in result.get('segments', []):
+            # Handle None or missing text
+            text = segment.get('text')
+            if text is None:
+                print(f"Warning: Segment has None text: {segment}")
+                continue
+            
+            # Convert to string and strip
+            text = str(text).strip()
+            if not text:
+                print(f"Warning: Segment has empty text after stripping: {segment}")
+                continue
+            
             segments.append({
-                'start': segment['start'],
-                'end': segment['end'],
-                'text': segment['text'].strip()
+                'start': segment.get('start', 0),
+                'end': segment.get('end', 0),
+                'text': text
             })
         
         print(f"Extracted {len(segments)} segments")
@@ -340,12 +352,174 @@ class TranscriptionEngine:
         return segments
 
 
+class TranslationQualityImprover:
+    """Improve translation quality through post-processing"""
+    
+    def __init__(self):
+        self.urdu_terms = {
+            'وزیر اعظم': 'Prime Minister',
+            'صدر': 'President',
+            'وزیر': 'Minister',
+            'رکن': 'Member',
+            'پارلیمنٹ': 'Parliament',
+            'اسمبلی': 'Assembly',
+            'قانون': 'Law',
+            'بل': 'Bill',
+            'قرارداد': 'Resolution',
+            'بحث': 'Debate',
+            'ووٹ': 'Vote',
+            'اجلاس': 'Session',
+            'کمیٹی': 'Committee',
+            'رپورٹ': 'Report',
+            'فیصلہ': 'Decision',
+            'مشورہ': 'Advice',
+            'تجویز': 'Proposal',
+            'سوال': 'Question',
+            'جواب': 'Answer',
+            'عرض': 'Submission'
+        }
+        
+        self.english_terms = {v: k for k, v in self.urdu_terms.items()}
+    
+    def improve_translation(self, text, source_lang, target_lang):
+        """Improve translation quality through various techniques"""
+        if not text or not text.strip():
+            return text
+        
+        improved_text = text
+        
+        # 1. Fix common translation errors
+        improved_text = self._fix_common_errors(improved_text, source_lang, target_lang)
+        
+        # 2. Apply terminology consistency
+        improved_text = self._apply_terminology_consistency(improved_text, source_lang, target_lang)
+        
+        # 3. Improve sentence structure
+        improved_text = self._improve_sentence_structure(improved_text, target_lang)
+        
+        # 4. Fix punctuation and formatting
+        improved_text = self._fix_punctuation(improved_text, target_lang)
+        
+        return improved_text
+    
+    def _fix_common_errors(self, text, source_lang, target_lang):
+        """Fix common translation errors"""
+        if target_lang == 'en':
+            # Fix common English translation issues
+            fixes = {
+                'is the world': 'is the world',
+                'is a lot': 'is a lot',
+                'is very': 'is very',
+                'is much': 'is much',
+                'is many': 'are many',
+                'is some': 'are some',
+                'is few': 'are few',
+                'is several': 'are several',
+                'is all': 'are all',
+                'is both': 'are both',
+                'is each': 'is each',
+                'is every': 'is every',
+                'is any': 'is any',
+                'is no': 'is no',
+                'is none': 'is none',
+                'is nothing': 'is nothing',
+                'is everything': 'is everything',
+                'is something': 'is something',
+                'is anything': 'is anything',
+                'is someone': 'is someone',
+                'is anyone': 'is anyone',
+                'is everyone': 'is everyone',
+                'is nobody': 'is nobody',
+                'is everybody': 'is everybody',
+                'is somebody': 'is somebody',
+                'is anybody': 'is anybody'
+            }
+            
+            for wrong, correct in fixes.items():
+                text = text.replace(wrong, correct)
+        
+        elif target_lang == 'ur':
+            # Fix common Urdu translation issues
+            fixes = {
+                'ہے ہے': 'ہے',
+                'ہیں ہیں': 'ہیں',
+                'ہو ہو': 'ہو',
+                'ہوگی ہوگی': 'ہوگی',
+                'ہوں گے ہوں گے': 'ہوں گے',
+                'ہیں گے ہیں گے': 'ہیں گے'
+            }
+            
+            for wrong, correct in fixes.items():
+                text = text.replace(wrong, correct)
+        
+        return text
+    
+    def _apply_terminology_consistency(self, text, source_lang, target_lang):
+        """Apply consistent terminology for parliamentary terms"""
+        if target_lang == 'en':
+            # Replace Urdu terms with consistent English translations
+            for urdu_term, english_term in self.urdu_terms.items():
+                text = text.replace(urdu_term, english_term)
+        elif target_lang == 'ur':
+            # Replace English terms with consistent Urdu translations
+            for english_term, urdu_term in self.english_terms.items():
+                text = text.replace(english_term, urdu_term)
+        
+        return text
+    
+    def _improve_sentence_structure(self, text, target_lang):
+        """Improve sentence structure and fluency"""
+        if target_lang == 'en':
+            # Fix common English sentence structure issues
+            text = text.replace('  ', ' ')  # Remove double spaces
+            text = text.replace(' .', '.')  # Fix spacing before periods
+            text = text.replace(' ,', ',')  # Fix spacing before commas
+            text = text.replace(' !', '!')  # Fix spacing before exclamation
+            text = text.replace(' ?', '?')  # Fix spacing before question mark
+            
+            # Capitalize first letter of sentences
+            sentences = text.split('. ')
+            improved_sentences = []
+            for sentence in sentences:
+                if sentence and sentence[0].islower():
+                    sentence = sentence[0].upper() + sentence[1:]
+                improved_sentences.append(sentence)
+            text = '. '.join(improved_sentences)
+        
+        elif target_lang == 'ur':
+            # Fix common Urdu sentence structure issues
+            text = text.replace('  ', ' ')  # Remove double spaces
+            text = text.replace(' .', '.')  # Fix spacing before periods
+            text = text.replace(' ،', '،')  # Fix spacing before Urdu comma
+            text = text.replace(' !', '!')  # Fix spacing before exclamation
+            text = text.replace(' ?', '?')  # Fix spacing before question mark
+        
+        return text
+    
+    def _fix_punctuation(self, text, target_lang):
+        """Fix punctuation and formatting issues"""
+        if target_lang == 'en':
+            # Fix English punctuation
+            text = text.strip()
+            if text and not text.endswith(('.', '!', '?')):
+                text += '.'
+        
+        elif target_lang == 'ur':
+            # Fix Urdu punctuation
+            text = text.strip()
+            if text and not text.endswith(('.', '!', '?', '۔')):
+                text += '۔'
+        
+        return text
+
+
 class TranslationEngine:
-    """Handle text translation between Urdu and English"""
+    """Handle text translation between Urdu and English with enhanced quality"""
 
     def __init__(self, progress_callback=None):
         self.translator = None
         self.progress_callback = progress_callback
+        self.quality_improver = TranslationQualityImprover()
         self.load_translator()
 
     def load_translator(self):
@@ -357,9 +531,15 @@ class TranslationEngine:
             from googletrans import Translator
             self.translator = Translator()
             
+            # Test the translator with a simple translation
+            test_result = self.translator.translate("Hello", dest="es")
+            print(f"Translation engine test: 'Hello' -> '{test_result.text}'")
+            
             if self.progress_callback:
                 self.progress_callback("✅ Translation engine loaded!")
         except Exception as e:
+            print(f"Translation engine load error: {str(e)}")
+            traceback.print_exc()
             raise Exception(f"Failed to load translation engine: {str(e)}")
 
     def detect_language(self, text):
@@ -375,32 +555,78 @@ class TranslationEngine:
             return "unknown"
 
     def translate_text(self, text, target_language="en", source_language=None):
-        """Translate text to target language"""
+        """Translate text to target language with quality improvement"""
         try:
             if not self.translator:
                 raise Exception("Translation engine not loaded")
             
+            # Validate input text
+            if text is None:
+                raise Exception("Text to translate is None")
+            
+            if not isinstance(text, str):
+                text = str(text)
+            
+            text = text.strip()
+            if not text:
+                raise Exception("Text to translate is empty")
+            
+            print(f"Translating text: '{text[:50]}...' to {target_language}")
+            
             if self.progress_callback:
                 self.progress_callback(f"🔄 Translating to {target_language}...")
             
-            # Translate the text
-            result = self.translator.translate(
-                text, 
-                dest=target_language, 
-                src=source_language
-            )
-            
-            if self.progress_callback:
-                self.progress_callback("✅ Translation completed!")
-            
-            return {
-                'translated_text': result.text,
-                'source_language': result.src,
-                'target_language': result.dest,
-                'confidence': getattr(result, 'confidence', None)
-            }
+            # Try translation with retry logic
+            max_retries = 3
+            for attempt in range(max_retries):
+                try:
+                    # Handle source language - don't pass None to googletrans
+                    translate_kwargs = {
+                        'text': text,
+                        'dest': target_language
+                    }
+                    
+                    # Only add src if it's not None
+                    if source_language is not None:
+                        translate_kwargs['src'] = source_language
+                    
+                    # Translate the text
+                    result = self.translator.translate(**translate_kwargs)
+                    
+                    # Improve translation quality
+                    improved_text = self.quality_improver.improve_translation(
+                        result.text, 
+                        result.src, 
+                        target_language
+                    )
+                    
+                    print(f"Original translation: {result.text[:50]}...")
+                    print(f"Improved translation: {improved_text[:50]}...")
+                    
+                    if self.progress_callback:
+                        self.progress_callback("✅ Translation completed and improved!")
+                    
+                    return {
+                        'translated_text': improved_text,
+                        'original_translation': result.text,
+                        'source_language': result.src,
+                        'target_language': result.dest,
+                        'confidence': getattr(result, 'confidence', None),
+                        'improved': improved_text != result.text
+                    }
+                    
+                except Exception as e:
+                    print(f"Translation attempt {attempt + 1} failed: {str(e)}")
+                    if attempt == max_retries - 1:
+                        raise e
+                    import time
+                    time.sleep(1)  # Wait before retry
             
         except Exception as e:
+            print(f"Translation error: {str(e)}")
+            print(f"Text type: {type(text)}")
+            print(f"Text value: {repr(text)}")
+            traceback.print_exc()
             raise Exception(f"Translation failed: {str(e)}")
 
     def translate_segments(self, segments, target_language="en", source_language=None):
@@ -409,10 +635,21 @@ class TranslationEngine:
             if self.progress_callback:
                 self.progress_callback("🔄 Translating segments...")
             
-            translated_segments = []
-            total_segments = len(segments)
+            # Validate segments
+            if not segments:
+                raise Exception("No segments provided for translation")
             
-            for i, segment in enumerate(segments):
+            if not isinstance(segments, list):
+                raise Exception("Segments must be a list")
+            
+            # Clean and validate segments first
+            cleaned_segments = self._clean_segments(segments)
+            print(f"Original segments: {len(segments)}, Cleaned segments: {len(cleaned_segments)}")
+            
+            translated_segments = []
+            total_segments = len(cleaned_segments)
+            
+            for i, segment in enumerate(cleaned_segments):
                 if self.progress_callback:
                     progress = (i / total_segments) * 100
                     self.progress_callback(f"Translating segments... {progress:.0f}%")
@@ -425,12 +662,14 @@ class TranslationEngine:
                 )
                 
                 translated_segments.append({
-                    'start': segment['start'],
-                    'end': segment['end'],
+                    'start': segment.get('start', 0),
+                    'end': segment.get('end', 0),
                     'original_text': segment['text'],
                     'translated_text': translation_result['translated_text'],
+                    'original_translation': translation_result.get('original_translation', ''),
                     'source_language': translation_result['source_language'],
-                    'target_language': translation_result['target_language']
+                    'target_language': translation_result['target_language'],
+                    'improved': translation_result.get('improved', False)
                 })
             
             if self.progress_callback:
@@ -440,6 +679,44 @@ class TranslationEngine:
             
         except Exception as e:
             raise Exception(f"Segment translation failed: {str(e)}")
+
+    def _clean_segments(self, segments):
+        """Clean and validate segments, removing invalid ones"""
+        cleaned = []
+        
+        for i, segment in enumerate(segments):
+            try:
+                # Validate segment structure
+                if not isinstance(segment, dict):
+                    print(f"Warning: Segment {i} is not a dictionary, skipping")
+                    continue
+                
+                if 'text' not in segment:
+                    print(f"Warning: Segment {i} missing 'text' field, skipping")
+                    continue
+                
+                # Handle None text
+                if segment['text'] is None:
+                    print(f"Warning: Segment {i} has None text, skipping")
+                    continue
+                
+                # Convert to string if needed
+                if not isinstance(segment['text'], str):
+                    segment['text'] = str(segment['text'])
+                
+                # Skip empty segments
+                if not segment['text'].strip():
+                    print(f"Warning: Segment {i} has empty text, skipping")
+                    continue
+                
+                # Add to cleaned segments
+                cleaned.append(segment)
+                
+            except Exception as e:
+                print(f"Warning: Error processing segment {i}: {e}")
+                continue
+        
+        return cleaned
 
     def translate_urdu_to_english(self, text):
         """Convenience method to translate Urdu to English"""
@@ -552,9 +829,8 @@ class TranscriptionSystem:
         self.progress_callback = progress_callback
 
     def transcribe_file(self, file_path, language=None, noise_reduction=True, 
-                       normalize_audio=True, enable_translation=False, 
-                       translation_target="en"):
-        """Main transcription function with optional translation"""
+                       normalize_audio=True):
+        """Main transcription function"""
         try:
             # Step 1: Preprocess audio
             if self.progress_callback:
@@ -569,41 +845,27 @@ class TranscriptionSystem:
             self.temp_files.append(processed_audio)
 
             # Step 2: Transcribe
+            if self.progress_callback:
+                self.progress_callback("🎤 Transcribing audio...")
+            
             result = self.transcription_engine.transcribe_audio(processed_audio, language)
             segments = self.transcription_engine.get_segments_with_timestamps(result)
 
-            # Step 3: Translate if requested
-            translated_segments = None
-            if enable_translation:
-                # Detect source language if not specified
-                source_lang = language
-                if not source_lang:
-                    # Use detected language from transcription
-                    detected_lang = result.get('language', 'unknown')
-                    source_lang = detected_lang if detected_lang != 'unknown' else None
-                
-                print(f"Translation settings - Source: {source_lang}, Target: {translation_target}")
-                print(f"Detected language from Whisper: {detected_lang}")
-                
-                translated_segments = self.translation_engine.translate_segments(
-                    segments, 
-                    target_language=translation_target,
-                    source_language=source_lang
-                )
+            # Step 3: Format output
+            if self.progress_callback:
+                self.progress_callback("📝 Formatting results...")
+            
+            outputs = self._format_outputs(result, segments)
 
-            # Step 4: Format output
-            outputs = self._format_outputs(result, segments, translated_segments)
-
-            # Step 5: Generate metadata
-            metadata = self._generate_metadata(file_path, result, translated_segments)
+            # Step 4: Generate metadata
+            metadata = self._generate_metadata(file_path, result)
 
             return {
                 'success': True,
                 'transcription': outputs,
                 'metadata': metadata,
                 'raw_result': result,
-                'segments': segments,
-                'translated_segments': translated_segments
+                'segments': segments
             }
 
         except Exception as e:
@@ -616,12 +878,13 @@ class TranscriptionSystem:
         finally:
             self._cleanup_temp_files()
 
-    def _format_outputs(self, result, segments, translated_segments=None):
+    def _format_outputs(self, result, segments):
         """Format outputs in different formats"""
         outputs = {}
         
         print(f"Formatting outputs - Segments: {len(segments) if segments else 0}")
-        print(f"First segment text: {segments[0]['text'] if segments else 'No segments'}")
+        if segments:
+            print(f"First segment text: {segments[0]['text'] if segments else 'No segments'}")
         
         outputs['plain_text'] = self.formatter.format_plain_text(result, segments)
         outputs['timestamped_text'] = self.formatter.format_timestamped_text(segments)
@@ -629,16 +892,9 @@ class TranscriptionSystem:
         
         print(f"Formatted plain_text: {outputs['plain_text'][:100]}...")
         
-        # Add translation outputs if available
-        if translated_segments:
-            outputs['translated_text'] = self.formatter.format_translated_text(translated_segments)
-            outputs['timestamped_translated_text'] = self.formatter.format_timestamped_translated_text(translated_segments)
-            outputs['bilingual_text'] = self.formatter.format_bilingual_text(segments, translated_segments)
-            outputs['bilingual_srt'] = self.formatter.format_bilingual_srt(segments, translated_segments)
-        
         return outputs
 
-    def _generate_metadata(self, file_path, result, translated_segments=None):
+    def _generate_metadata(self, file_path, result):
         """Generate transcription metadata"""
         metadata = {
             'filename': os.path.basename(file_path),
@@ -648,13 +904,6 @@ class TranscriptionSystem:
             'model_used': f"Whisper {self.transcription_engine.model_size}",
             'system': "National Assembly Transcription System v2.0"
         }
-        
-        if translated_segments:
-            metadata['translation_enabled'] = "Yes"
-            metadata['translation_target'] = translated_segments[0]['target_language'] if translated_segments else "Unknown"
-            metadata['translation_engine'] = "Google Translate"
-        else:
-            metadata['translation_enabled'] = "No"
         
         return metadata
 

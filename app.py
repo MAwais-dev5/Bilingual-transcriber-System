@@ -161,8 +161,6 @@ def transcribe():
         data = request.get_json()
         filepath = data.get('filepath')
         language = data.get('language')
-        enable_translation = data.get('enable_translation', False)
-        translation_target = data.get('translation_target', 'en')
         noise_reduction = data.get('noise_reduction', True)
         normalize_audio = data.get('normalize_audio', True)
         
@@ -189,15 +187,13 @@ def transcribe():
         def transcribe_thread():
             try:
                 print(f"Starting transcription for file: {filepath}")
-                print(f"Language: {language}, Translation: {enable_translation}")
+                print(f"Language: {language}")
                 
                 result = transcription_system.transcribe_file(
                     file_path=filepath,
                     language=language,
                     noise_reduction=noise_reduction,
-                    normalize_audio=normalize_audio,
-                    enable_translation=enable_translation,
-                    translation_target=translation_target
+                    normalize_audio=normalize_audio
                 )
                 
                 print(f"Transcription result: {result}")
@@ -211,13 +207,7 @@ def transcribe():
                         'plain_text': result['transcription'].get('plain_text', ''),
                         'timestamped_text': result['transcription'].get('timestamped_text', ''),
                         'srt_subtitles': result['transcription'].get('srt_subtitles', ''),
-                        'translated_text': result['transcription'].get('translated_text', ''),
-                        'timestamped_translated_text': result['transcription'].get('timestamped_translated_text', ''),
-                        'bilingual_text': result['transcription'].get('bilingual_text', ''),
-                        'bilingual_srt': result['transcription'].get('bilingual_srt', ''),
                         'segments': result.get('segments', []),
-                        'translated_segments': result.get('translated_segments', []),
-                        'bilingual_segments': result.get('bilingual_segments', []),
                         'metadata': result.get('metadata', {}),
                         'raw_result': result.get('raw_result', {})
                     }
@@ -273,24 +263,73 @@ def translate_text():
         text = data.get('text')
         target_language = data.get('target_language', 'en')
         source_language = data.get('source_language')
+        segments = data.get('segments', [])
         
-        if not text:
-            return jsonify({'error': 'No text provided'}), 400
+        if not text and not segments:
+            return jsonify({'error': 'No text or segments provided'}), 400
         
         if transcription_system is None:
             return jsonify({'error': 'Translation system not initialized'}), 500
         
-        result = transcription_system.translate_existing_text(
-            text=text,
-            target_language=target_language,
-            source_language=source_language
-        )
+        # Clear progress queue
+        while not progress_queue.empty():
+            progress_queue.get()
+        
+        # Start translation in a separate thread
+        def translate_thread():
+            try:
+                print(f"Starting translation to: {target_language}")
+                
+                if segments:
+                    # Translate segments with timestamps
+                    translated_segments = transcription_system.translation_engine.translate_segments(
+                        segments, 
+                        target_language=target_language,
+                        source_language=source_language
+                    )
+                    
+                    # Format outputs
+                    translated_text = transcription_system.formatter.format_translated_text(translated_segments)
+                    timestamped_translated_text = transcription_system.formatter.format_timestamped_translated_text(translated_segments)
+                    bilingual_text = transcription_system.formatter.format_bilingual_text(segments, translated_segments)
+                    bilingual_srt = transcription_system.formatter.format_bilingual_srt(segments, translated_segments)
+                    
+                    result = {
+                        'success': True,
+                        'translated_text': translated_text,
+                        'timestamped_translated_text': timestamped_translated_text,
+                        'bilingual_text': bilingual_text,
+                        'bilingual_srt': bilingual_srt,
+                        'translated_segments': translated_segments,
+                        'bilingual_segments': list(zip(segments, translated_segments)),
+                        'source_language': source_language,
+                        'target_language': target_language
+                    }
+                else:
+                    # Translate plain text
+                    result = transcription_system.translate_existing_text(
+                        text=text,
+                        target_language=target_language,
+                        source_language=source_language
+                    )
+                
+                progress_queue.put({
+                    'type': 'complete',
+                    'result': result
+                })
+            except Exception as e:
+                progress_queue.put({
+                    'type': 'error',
+                    'error': str(e)
+                })
+        
+        thread = threading.Thread(target=translate_thread)
+        thread.start()
         
         return jsonify({
             'success': True,
-            'translated_text': result['translated_text'],
-            'source_language': result['source_language'],
-            'target_language': result['target_language']
+            'message': 'Translation started',
+            'job_id': 'translation_job'
         })
     
     except Exception as e:

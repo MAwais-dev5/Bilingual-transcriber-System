@@ -34,39 +34,7 @@ const SettingsPanel = ({ settings, onSettingsChange }) => {
         </select>
       </div>
 
-      {/* Translation Settings */}
-      <div className="space-y-3">
-        <div className="flex items-center">
-          <input
-            type="checkbox"
-            id="enableTranslation"
-            checked={settings.enableTranslation}
-            onChange={(e) => handleChange('enableTranslation', e.target.checked)}
-            className="h-4 w-4 text-primary-600 focus:ring-primary-500 border-gray-300 rounded"
-          />
-          <label htmlFor="enableTranslation" className="ml-2 block text-sm text-gray-700">
-            Enable Translation
-          </label>
-        </div>
-        
-        {settings.enableTranslation && (
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Translate to:
-            </label>
-            <select
-              value={settings.translationTarget}
-              onChange={(e) => handleChange('translationTarget', e.target.value)}
-              className="input-field"
-            >
-              <option value="en">English</option>
-              <option value="ur">Urdu</option>
-              <option value="hi">Hindi</option>
-              <option value="ar">Arabic</option>
-            </select>
-          </div>
-        )}
-      </div>
+
 
       {/* Audio Processing */}
       <div className="space-y-3">
@@ -128,7 +96,7 @@ const SettingsPanel = ({ settings, onSettingsChange }) => {
         <h4 className="text-sm font-medium text-blue-900 mb-2">Tips:</h4>
         <ul className="text-xs text-blue-800 space-y-1">
           <li>• Auto-detect works best for mixed language content</li>
-          <li>• Enable translation for bilingual output</li>
+          <li>• Translation is available after transcription is complete</li>
           <li>• Noise reduction improves accuracy for noisy audio</li>
           <li>• Medium model offers best balance of speed and accuracy</li>
         </ul>
