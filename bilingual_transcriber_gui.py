@@ -5,7 +5,6 @@ Desktop Application with Automated Dependencies Installation
 
 Author: Karan Kumar
 Version: 1.0
-Description: Complete desktop transcription system with beautiful GUI
 """
 
 import sys
@@ -339,6 +338,10 @@ class TranscriptionEngine:
                 print(f"Warning: Segment has empty text after stripping: {segment}")
                 continue
             
+            # Improve Urdu text if detected
+            if self._is_urdu_text(text):
+                text = self._improve_urdu_segment(text)
+            
             segments.append({
                 'start': segment.get('start', 0),
                 'end': segment.get('end', 0),
@@ -350,12 +353,26 @@ class TranscriptionEngine:
             print(f"First segment: {segments[0]}")
         
         return segments
+    
+    def _is_urdu_text(self, text):
+        """Detect if text contains Urdu characters"""
+        urdu_chars = set('ابپتٹثجچحخدڈذرڑزژسشصضطظعغفقکگللمنںوؤہھیئےآ')
+        text_chars = set(text)
+        urdu_ratio = len(text_chars.intersection(urdu_chars)) / len(text_chars) if text_chars else 0
+        return urdu_ratio > 0.3  # If more than 30% are Urdu characters
+    
+    def _improve_urdu_segment(self, text):
+        """Improve individual Urdu segment"""
+        # Create a temporary quality improver for Urdu text
+        quality_improver = TranslationQualityImprover()
+        return quality_improver._preprocess_urdu_text(text)
 
 
 class TranslationQualityImprover:
     """Improve translation quality through post-processing"""
     
     def __init__(self):
+        # Parliamentary and political terms
         self.urdu_terms = {
             'وزیر اعظم': 'Prime Minister',
             'صدر': 'President',
@@ -376,10 +393,87 @@ class TranslationQualityImprover:
             'تجویز': 'Proposal',
             'سوال': 'Question',
             'جواب': 'Answer',
-            'عرض': 'Submission'
+            'عرض': 'Submission',
+            'مخالف': 'Opposition',
+            'حکومت': 'Government',
+            'عوام': 'Public',
+            'ملک': 'Country',
+            'قوم': 'Nation',
+            'جمہوریت': 'Democracy',
+            'آئین': 'Constitution',
+            'عدالت': 'Court',
+            'پولیس': 'Police',
+            'فوج': 'Army',
+            'تعلیم': 'Education',
+            'صحت': 'Health',
+            'معیشت': 'Economy',
+            'تجارت': 'Trade',
+            'صنعت': 'Industry',
+            'زراعت': 'Agriculture',
+            'توانائی': 'Energy',
+            'ماحولیات': 'Environment',
+            'ٹیکنالوجی': 'Technology',
+            'میڈیا': 'Media',
+            'صحافت': 'Journalism'
         }
         
         self.english_terms = {v: k for k, v in self.urdu_terms.items()}
+        
+        # Urdu text normalization patterns
+        self.urdu_normalization = {
+            # Common spelling variations
+            'آپ': 'آپ',
+            'آپکا': 'آپ کا',
+            'آپکی': 'آپ کی',
+            'آپکے': 'آپ کے',
+            'آپکو': 'آپ کو',
+            'آپنے': 'آپ نے',
+            'آپس': 'آپ سے',
+            'آپپر': 'آپ پر',
+            'آپکا': 'آپ کا',
+            'آپکی': 'آپ کی',
+            'آپکے': 'آپ کے',
+            'آپکو': 'آپ کو',
+            'آپنے': 'آپ نے',
+            'آپس': 'آپ سے',
+            'آپپر': 'آپ پر',
+            
+            # Common abbreviations
+            'ڈاکٹر': 'ڈاکٹر',
+            'پروفیسر': 'پروفیسر',
+            'جناب': 'جناب',
+            'صاحب': 'صاحب',
+            'جناب': 'جناب',
+            
+            # Common phrases
+            'جی ہاں': 'جی ہاں',
+            'جی نہیں': 'جی نہیں',
+            'شکریہ': 'شکریہ',
+            'براہ کرم': 'براہ کرم',
+            'معذرت': 'معذرت',
+            'خوش آمدید': 'خوش آمدید'
+        }
+        
+        # Urdu grammar improvements
+        self.urdu_grammar_fixes = {
+            # Remove redundant words
+            'ہے ہے': 'ہے',
+            'ہیں ہیں': 'ہیں',
+            'ہو ہو': 'ہو',
+            'ہوگی ہوگی': 'ہوگی',
+            'ہوں گے ہوں گے': 'ہوں گے',
+            'ہیں گے ہیں گے': 'ہیں گے',
+            'کر رہا ہے': 'کر رہا ہے',
+            'کر رہی ہے': 'کر رہی ہے',
+            'کر رہے ہیں': 'کر رہے ہیں',
+            
+            # Fix common grammar issues
+            'میں نے کہا': 'میں نے کہا',
+            'آپ نے کہا': 'آپ نے کہا',
+            'وہ نے کہا': 'وہ نے کہا',
+            'ہم نے کہا': 'ہم نے کہا',
+            'آپ نے کہا': 'آپ نے کہا'
+        }
     
     def improve_translation(self, text, source_lang, target_lang):
         """Improve translation quality through various techniques"""
@@ -388,17 +482,25 @@ class TranslationQualityImprover:
         
         improved_text = text
         
-        # 1. Fix common translation errors
+        # 1. Preprocess Urdu text if source is Urdu
+        if source_lang == 'ur':
+            improved_text = self._preprocess_urdu_text(improved_text)
+        
+        # 2. Fix common translation errors
         improved_text = self._fix_common_errors(improved_text, source_lang, target_lang)
         
-        # 2. Apply terminology consistency
+        # 3. Apply terminology consistency
         improved_text = self._apply_terminology_consistency(improved_text, source_lang, target_lang)
         
-        # 3. Improve sentence structure
+        # 4. Improve sentence structure
         improved_text = self._improve_sentence_structure(improved_text, target_lang)
         
-        # 4. Fix punctuation and formatting
+        # 5. Fix punctuation and formatting
         improved_text = self._fix_punctuation(improved_text, target_lang)
+        
+        # 6. Post-process Urdu text if target is Urdu
+        if target_lang == 'ur':
+            improved_text = self._postprocess_urdu_text(improved_text)
         
         return improved_text
     
@@ -493,6 +595,150 @@ class TranslationQualityImprover:
             text = text.replace(' ،', '،')  # Fix spacing before Urdu comma
             text = text.replace(' !', '!')  # Fix spacing before exclamation
             text = text.replace(' ?', '?')  # Fix spacing before question mark
+        
+        return text
+    
+    def _preprocess_urdu_text(self, text):
+        """Preprocess Urdu text before translation"""
+        if not text:
+            return text
+        
+        # 1. Normalize Urdu text
+        text = self._normalize_urdu_text(text)
+        
+        # 2. Fix common Urdu spelling issues
+        text = self._fix_urdu_spelling(text)
+        
+        # 3. Remove redundant words
+        text = self._remove_redundant_urdu_words(text)
+        
+        # 4. Fix Urdu grammar issues
+        text = self._fix_urdu_grammar(text)
+        
+        return text
+    
+    def _postprocess_urdu_text(self, text):
+        """Post-process Urdu text after translation"""
+        if not text:
+            return text
+        
+        # 1. Apply Urdu-specific formatting
+        text = self._format_urdu_text(text)
+        
+        # 2. Fix Urdu punctuation
+        text = self._fix_urdu_punctuation(text)
+        
+        # 3. Ensure proper Urdu sentence structure
+        text = self._improve_urdu_sentence_structure(text)
+        
+        return text
+    
+    def _normalize_urdu_text(self, text):
+        """Normalize Urdu text for better processing"""
+        # Apply normalization patterns
+        for pattern, replacement in self.urdu_normalization.items():
+            text = text.replace(pattern, replacement)
+        
+        # Fix common spacing issues
+        text = text.replace('  ', ' ')  # Remove double spaces
+        text = text.replace('۔۔', '۔')  # Remove double periods
+        text = text.replace('،،', '،')  # Remove double commas
+        
+        return text
+    
+    def _fix_urdu_spelling(self, text):
+        """Fix common Urdu spelling issues"""
+        # Common spelling corrections
+        spelling_fixes = {
+            'آپکا': 'آپ کا',
+            'آپکی': 'آپ کی',
+            'آپکے': 'آپ کے',
+            'آپکو': 'آپ کو',
+            'آپنے': 'آپ نے',
+            'آپس': 'آپ سے',
+            'آپپر': 'آپ پر',
+            'میرا': 'میرا',
+            'میری': 'میری',
+            'میرے': 'میرے',
+            'مجھے': 'مجھے',
+            'مجھ': 'مجھ',
+            'ہمارا': 'ہمارا',
+            'ہماری': 'ہماری',
+            'ہمارے': 'ہمارے',
+            'ہمیں': 'ہمیں',
+            'ہم': 'ہم'
+        }
+        
+        for wrong, correct in spelling_fixes.items():
+            text = text.replace(wrong, correct)
+        
+        return text
+    
+    def _remove_redundant_urdu_words(self, text):
+        """Remove redundant words in Urdu text"""
+        # Remove redundant words
+        for redundant, replacement in self.urdu_grammar_fixes.items():
+            text = text.replace(redundant, replacement)
+        
+        return text
+    
+    def _fix_urdu_grammar(self, text):
+        """Fix common Urdu grammar issues"""
+        # Fix verb agreement
+        grammar_fixes = {
+            'میں کر رہا ہوں': 'میں کر رہا ہوں',
+            'میں کر رہی ہوں': 'میں کر رہی ہوں',
+            'آپ کر رہے ہیں': 'آپ کر رہے ہیں',
+            'وہ کر رہا ہے': 'وہ کر رہا ہے',
+            'وہ کر رہی ہے': 'وہ کر رہی ہے',
+            'وہ کر رہے ہیں': 'وہ کر رہے ہیں'
+        }
+        
+        for wrong, correct in grammar_fixes.items():
+            text = text.replace(wrong, correct)
+        
+        return text
+    
+    def _format_urdu_text(self, text):
+        """Format Urdu text properly"""
+        # Ensure proper spacing around Urdu punctuation
+        text = text.replace('۔', '۔ ')
+        text = text.replace('،', '، ')
+        text = text.replace('!', '! ')
+        text = text.replace('?', '? ')
+        
+        # Remove extra spaces
+        text = ' '.join(text.split())
+        
+        return text
+    
+    def _fix_urdu_punctuation(self, text):
+        """Fix Urdu punctuation"""
+        # Fix common punctuation issues
+        text = text.replace('۔۔', '۔')  # Remove double periods
+        text = text.replace('،،', '،')  # Remove double commas
+        text = text.replace('!!', '!')   # Remove double exclamation
+        text = text.replace('??', '?')   # Remove double question
+        
+        # Ensure proper sentence endings
+        if text and not text.endswith(('.', '!', '?', '۔')):
+            text += '۔'
+        
+        return text
+    
+    def _improve_urdu_sentence_structure(self, text):
+        """Improve Urdu sentence structure"""
+        # Fix common sentence structure issues
+        structure_fixes = {
+            'میں نے کہا ہے': 'میں نے کہا ہے',
+            'آپ نے کہا ہے': 'آپ نے کہا ہے',
+            'وہ نے کہا ہے': 'وہ نے کہا ہے',
+            'ہم نے کہا ہے': 'ہم نے کہا ہے',
+            'آپ نے کہا ہے': 'آپ نے کہا ہے'
+        }
+        
+        for wrong, correct in structure_fixes.items():
+            text = text.replace(wrong, correct)
         
         return text
     
@@ -709,6 +955,11 @@ class TranslationEngine:
                     print(f"Warning: Segment {i} has empty text, skipping")
                     continue
                 
+                # Preprocess Urdu text if detected
+                if self._is_urdu_text(segment['text']):
+                    quality_improver = TranslationQualityImprover()
+                    segment['text'] = quality_improver._preprocess_urdu_text(segment['text'])
+                
                 # Add to cleaned segments
                 cleaned.append(segment)
                 
@@ -717,6 +968,13 @@ class TranslationEngine:
                 continue
         
         return cleaned
+    
+    def _is_urdu_text(self, text):
+        """Detect if text contains Urdu characters"""
+        urdu_chars = set('ابپتٹثجچحخدڈذرڑزژسشصضطظعغفقکگللمنںوؤہھیئےآ')
+        text_chars = set(text)
+        urdu_ratio = len(text_chars.intersection(urdu_chars)) / len(text_chars) if text_chars else 0
+        return urdu_ratio > 0.3  # If more than 30% are Urdu characters
 
     def translate_urdu_to_english(self, text):
         """Convenience method to translate Urdu to English"""
@@ -725,6 +983,18 @@ class TranslationEngine:
     def translate_english_to_urdu(self, text):
         """Convenience method to translate English to Urdu"""
         return self.translate_text(text, target_language="ur", source_language="en")
+    
+    def improve_urdu_transcription(self, text):
+        """Improve Urdu transcription quality"""
+        if not text or not self._is_urdu_text(text):
+            return text
+        
+        # Apply Urdu-specific improvements using quality improver
+        quality_improver = TranslationQualityImprover()
+        improved_text = quality_improver._preprocess_urdu_text(text)
+        improved_text = quality_improver._postprocess_urdu_text(improved_text)
+        
+        return improved_text
 
 
 class OutputFormatter:
