@@ -22,6 +22,7 @@ import SettingsPanel from './components/SettingsPanel';
 import AnalyticsDashboard from './components/AnalyticsDashboard';
 import ExportOptions from './components/ExportOptions';
 import { transcribeAPI } from './services/api';
+import { replaceSpeakerNames } from './components/TranscriptionResults';
 
 function App() {
   const [file, setFile] = useState(null);
@@ -207,6 +208,42 @@ function App() {
   const handleDownload = async (format) => {
     if (!results) return;
 
+    // Speaker Annotated Text (original)
+    if (format === 'speaker_txt') {
+      // Use the current speakerNameMap from TranscriptionResults if possible
+      // For simplicity, extract from window if not passed as prop
+      const nameMap = window.speakerNameMap || {};
+      const text = replaceSpeakerNames(results.speaker_annotated_text, nameMap);
+      const blob = new Blob([text], { type: 'text/plain' });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'speaker_annotated.txt';
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+      toast.success('Downloaded as SPEAKER_ANNOTATED.TXT');
+      return;
+    }
+    // Speaker Annotated Text (translated)
+    if (format === 'speaker_annotated_translated_txt') {
+      const nameMap = window.speakerNameMap || {};
+      const text = replaceSpeakerNames(results.speaker_annotated_translated_text, nameMap);
+      const blob = new Blob([text], { type: 'text/plain' });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'speaker_annotated_translated.txt';
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+      toast.success('Downloaded as SPEAKER_ANNOTATED_TRANSLATED.TXT');
+      return;
+    }
+
+    // Default: use backend
     try {
       const response = await transcribeAPI.downloadResult(format, results);
       const blob = new Blob([response.data], { 

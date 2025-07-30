@@ -1,10 +1,50 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { Languages, Copy, CheckCircle, Clock, User, FileText } from 'lucide-react';
 import { toast } from 'react-hot-toast';
+
+// Helper to extract unique speakers from annotated text
+function extractSpeakers(text) {
+  const speakerRegex = /^([A-Za-z0-9 ]+):/gm;
+  const speakers = new Set();
+  let match;
+  while ((match = speakerRegex.exec(text)) !== null) {
+    speakers.add(match[1]);
+  }
+  return Array.from(speakers);
+}
+
+// Helper to replace speaker names in annotated text
+function replaceSpeakerNames(text, nameMap) {
+  let replaced = text;
+  Object.entries(nameMap).forEach(([orig, custom]) => {
+    if (custom && custom !== orig) {
+      // Replace only at the start of paragraphs
+      const regex = new RegExp(`^${orig}:`, 'gm');
+      replaced = replaced.replace(regex, `${custom}:`);
+    }
+  });
+  return replaced;
+}
+
+// Helper to trigger download of text content
+function downloadTextFile(filename, text) {
+  const blob = new Blob([text], { type: 'text/plain' });
+  const url = window.URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  window.URL.revokeObjectURL(url);
+  document.body.removeChild(a);
+}
 
 const TranscriptionResults = ({ results, onTranslate, isTranslationResults = false }) => {
   const [activeTab, setActiveTab] = useState('plain');
   const [copied, setCopied] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [speakerNameMap, setSpeakerNameMap] = useState({});
+  const [tempNameMap, setTempNameMap] = useState({});
 
   const copyToClipboard = async (text) => {
     try {
@@ -189,25 +229,81 @@ const TranscriptionResults = ({ results, onTranslate, isTranslationResults = fal
     );
   };
 
-  const renderSpeakerAnnotated = () => (
-    <div className="space-y-4">
-      <div className="flex justify-between items-center">
-        <h4 className="text-sm font-medium text-gray-700">Speaker Annotated Transcription</h4>
-        <button
-          onClick={() => copyToClipboard(results.speaker_annotated_text)}
-          className="btn-secondary flex items-center space-x-1 text-sm"
-        >
-          {copied ? <CheckCircle className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-          <span>{copied ? 'Copied!' : 'Copy'}</span>
-        </button>
+  const renderSpeakerAnnotated = () => {
+    const displayText = replaceSpeakerNames(results.speaker_annotated_text, speakerNameMap);
+    return (
+      <div className="space-y-4">
+        <div className="flex justify-between items-center">
+          <h4 className="text-sm font-medium text-gray-700">Speaker Annotated Transcription</h4>
+          <div className="flex items-center space-x-2">
+            <button
+              onClick={() => setShowEditModal(true) || setTempNameMap(speakerNameMap)}
+              className="btn-secondary text-xs px-2 py-1"
+            >
+              Edit Speaker Names
+            </button>
+            <button
+              onClick={() => downloadTextFile('speaker_annotated.txt', displayText)}
+              className="btn-secondary text-xs px-2 py-1"
+            >
+              Download
+            </button>
+            <button
+              onClick={() => copyToClipboard(displayText)}
+              className="btn-secondary flex items-center space-x-1 text-sm"
+            >
+              {copied ? <CheckCircle className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+              <span>{copied ? 'Copied!' : 'Copy'}</span>
+            </button>
+          </div>
+        </div>
+        <div className="bg-gray-50 rounded-lg p-4 max-h-96 overflow-y-auto">
+          <pre className="whitespace-pre-wrap leading-relaxed font-nastaliq text-lg">
+            {displayText}
+          </pre>
+        </div>
+        {showEditModal && renderEditModal()}
       </div>
-      <div className="bg-gray-50 rounded-lg p-4 max-h-96 overflow-y-auto">
-        <pre className="whitespace-pre-wrap leading-relaxed font-nastaliq text-lg">
-          {results.speaker_annotated_text}
-        </pre>
+    );
+  };
+
+  const renderSpeakerAnnotatedTranslated = () => {
+    const displayText = replaceSpeakerNames(results.speaker_annotated_translated_text, speakerNameMap);
+    return (
+      <div className="space-y-4">
+        <div className="flex justify-between items-center">
+          <h4 className="text-sm font-medium text-gray-700">Speaker Annotated Transcription (Translated)</h4>
+          <div className="flex items-center space-x-2">
+            <button
+              onClick={() => setShowEditModal(true) || setTempNameMap(speakerNameMap)}
+              className="btn-secondary text-xs px-2 py-1"
+            >
+              Edit Speaker Names
+            </button>
+            <button
+              onClick={() => downloadTextFile('speaker_annotated_translated.txt', displayText)}
+              className="btn-secondary text-xs px-2 py-1"
+            >
+              Download
+            </button>
+            <button
+              onClick={() => copyToClipboard(displayText)}
+              className="btn-secondary flex items-center space-x-1 text-sm"
+            >
+              {copied ? <CheckCircle className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+              <span>{copied ? 'Copied!' : 'Copy'}</span>
+            </button>
+          </div>
+        </div>
+        <div className="bg-gray-50 rounded-lg p-4 max-h-96 overflow-y-auto">
+          <pre className="whitespace-pre-wrap leading-relaxed font-nastaliq text-lg">
+            {displayText}
+          </pre>
+        </div>
+        {showEditModal && renderEditModal()}
       </div>
-    </div>
-  );
+    );
+  };
 
   const tabs = [
     { id: 'plain', label: 'Plain Text', icon: FileText },
@@ -246,22 +342,45 @@ const TranscriptionResults = ({ results, onTranslate, isTranslationResults = fal
     tabs.push({ id: 'speaker_annotated', label: 'Speaker Annotated', icon: User });
   }
 
-  const renderSpeakerAnnotatedTranslated = () => (
-    <div className="space-y-4">
-      <div className="flex justify-between items-center">
-        <h4 className="text-sm font-medium text-gray-700">Speaker Annotated Transcription (Translated)</h4>
-        <button
-          onClick={() => copyToClipboard(results.speaker_annotated_translated_text)}
-          className="btn-secondary flex items-center space-x-1 text-sm"
-        >
-          {copied ? <CheckCircle className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-          <span>{copied ? 'Copied!' : 'Copy'}</span>
-        </button>
-      </div>
-      <div className="bg-gray-50 rounded-lg p-4 max-h-96 overflow-y-auto">
-        <pre className="whitespace-pre-wrap leading-relaxed font-nastaliq text-lg">
-          {results.speaker_annotated_translated_text}
-        </pre>
+  // Determine which annotated text to use
+  const annotatedText = isTranslationResults
+    ? results.speaker_annotated_translated_text
+    : results.speaker_annotated_text;
+
+  // Extract speakers only when annotatedText changes
+  const detectedSpeakers = useMemo(() => extractSpeakers(annotatedText || ''), [annotatedText]);
+
+  // Initialize name map when speakers change
+  useMemo(() => {
+    const initialMap = {};
+    detectedSpeakers.forEach(s => { initialMap[s] = s; });
+    setSpeakerNameMap(initialMap);
+  }, [detectedSpeakers.join(',')]);
+
+  // Modal UI
+  const renderEditModal = () => (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-40">
+      <div className="bg-white rounded-lg shadow-lg p-6 w-full max-w-md">
+        <h3 className="text-lg font-semibold mb-4">Edit Speaker Names</h3>
+        <form onSubmit={e => { e.preventDefault(); setSpeakerNameMap(tempNameMap); setShowEditModal(false); }}>
+          <div className="space-y-3 mb-4">
+            {detectedSpeakers.map(speaker => (
+              <div key={speaker} className="flex items-center space-x-2">
+                <label className="w-28 text-sm font-medium">{speaker}</label>
+                <input
+                  className="flex-1 border rounded px-2 py-1 text-sm"
+                  value={tempNameMap[speaker] ?? speaker}
+                  onChange={e => setTempNameMap({ ...tempNameMap, [speaker]: e.target.value })}
+                  placeholder={speaker}
+                />
+              </div>
+            ))}
+          </div>
+          <div className="flex justify-end space-x-2">
+            <button type="button" className="btn-secondary" onClick={() => setShowEditModal(false)}>Cancel</button>
+            <button type="submit" className="btn-primary">Save</button>
+          </div>
+        </form>
       </div>
     </div>
   );
