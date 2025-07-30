@@ -1971,13 +1971,18 @@ class TranscriptionSystem:
         return metadata
 
     def _format_speaker_annotated_text(self, speaker_segments):
-        """Format text with speaker annotations"""
-        formatted_text = []
+        """Group all text by each speaker into a single paragraph, no timestamps, no repeated labels."""
+        if not speaker_segments:
+            return ""
+        from collections import OrderedDict
+        speaker_texts = OrderedDict()
         for segment in speaker_segments:
-            start_time = self.formatter._seconds_to_time(segment['start'])
-            end_time = self.formatter._seconds_to_time(segment['end'])
-            formatted_text.append(f"[{start_time} - {end_time}] {segment['speaker']}: {segment['text']}")
-        return "\n".join(formatted_text)
+            speaker = segment['speaker']
+            if speaker not in speaker_texts:
+                speaker_texts[speaker] = []
+            speaker_texts[speaker].append(segment['text'].strip())
+        formatted_text = [f"{speaker}: {' '.join(texts)}" for speaker, texts in speaker_texts.items()]
+        return '\n\n'.join(formatted_text)
 
     def _format_speaker_annotated_srt(self, speaker_segments):
         """Format SRT with speaker annotations"""

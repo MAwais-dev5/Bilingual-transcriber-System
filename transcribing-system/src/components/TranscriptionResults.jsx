@@ -189,6 +189,26 @@ const TranscriptionResults = ({ results, onTranslate, isTranslationResults = fal
     );
   };
 
+  const renderSpeakerAnnotated = () => (
+    <div className="space-y-4">
+      <div className="flex justify-between items-center">
+        <h4 className="text-sm font-medium text-gray-700">Speaker Annotated Transcription</h4>
+        <button
+          onClick={() => copyToClipboard(results.speaker_annotated_text)}
+          className="btn-secondary flex items-center space-x-1 text-sm"
+        >
+          {copied ? <CheckCircle className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+          <span>{copied ? 'Copied!' : 'Copy'}</span>
+        </button>
+      </div>
+      <div className="bg-gray-50 rounded-lg p-4 max-h-96 overflow-y-auto">
+        <pre className="whitespace-pre-wrap leading-relaxed font-nastaliq text-lg">
+          {results.speaker_annotated_text}
+        </pre>
+      </div>
+    </div>
+  );
+
   const tabs = [
     { id: 'plain', label: 'Plain Text', icon: FileText },
     { id: 'timestamped', label: 'Timestamped', icon: Clock },
@@ -217,6 +237,34 @@ const TranscriptionResults = ({ results, onTranslate, isTranslationResults = fal
   if (results.bilingual_text) {
     tabs.push({ id: 'bilingual', label: 'Bilingual', icon: Languages });
   }
+  if (results.speaker_annotated_text) {
+    tabs.push({ id: 'speaker_annotated', label: 'Speaker Annotated', icon: User });
+  }
+
+  // Add Speaker Annotated tab for translation results if available
+  if (isTranslationResults && results.speaker_annotated_translated_text) {
+    tabs.push({ id: 'speaker_annotated', label: 'Speaker Annotated', icon: User });
+  }
+
+  const renderSpeakerAnnotatedTranslated = () => (
+    <div className="space-y-4">
+      <div className="flex justify-between items-center">
+        <h4 className="text-sm font-medium text-gray-700">Speaker Annotated Transcription (Translated)</h4>
+        <button
+          onClick={() => copyToClipboard(results.speaker_annotated_translated_text)}
+          className="btn-secondary flex items-center space-x-1 text-sm"
+        >
+          {copied ? <CheckCircle className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+          <span>{copied ? 'Copied!' : 'Copy'}</span>
+        </button>
+      </div>
+      <div className="bg-gray-50 rounded-lg p-4 max-h-96 overflow-y-auto">
+        <pre className="whitespace-pre-wrap leading-relaxed font-nastaliq text-lg">
+          {results.speaker_annotated_translated_text}
+        </pre>
+      </div>
+    </div>
+  );
 
   return (
     <div className="space-y-4">
@@ -252,6 +300,10 @@ const TranscriptionResults = ({ results, onTranslate, isTranslationResults = fal
         {activeTab === 'subtitles' && renderSubtitles()}
         {activeTab === 'translated' && renderTranslated()}
         {activeTab === 'bilingual' && renderBilingual()}
+        {activeTab === 'speaker_annotated' &&
+          (isTranslationResults
+            ? renderSpeakerAnnotatedTranslated()
+            : renderSpeakerAnnotated())}
       </div>
 
       {/* Metadata */}
