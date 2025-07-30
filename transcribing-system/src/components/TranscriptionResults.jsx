@@ -265,11 +265,11 @@ const TranscriptionResults = ({ results, onTranslate, isTranslationResults = fal
             </div>
             <div>
               <span className="text-gray-500">Language:</span>
-              <p className="font-medium">{results.metadata.language || 'Auto-detected'}</p>
+              <p className="font-medium">{results.metadata.detected_language || 'Auto-detected'}</p>
             </div>
             <div>
               <span className="text-gray-500">Words:</span>
-              <p className="font-medium">{results.metadata.word_count || 'N/A'}</p>
+              <p className="font-medium">{results.metadata.total_words || 'N/A'}</p>
             </div>
             <div>
               <span className="text-gray-500">Segments:</span>

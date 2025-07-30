@@ -7,6 +7,10 @@ ffmpeg-python==0.2.0
 googletrans==3.1.0a0
 openai-whisper==20231117
 requests==2.31.0
+# Audio processing dependencies
+librosa==0.10.1
+pydub==0.25.1
+noisereduce==3.0.0
 # New dependencies for Phase 1 features
 pyannote.audio==3.1.1
 torch==2.1.0

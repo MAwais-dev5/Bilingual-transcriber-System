@@ -55,7 +55,10 @@ class DependencyInstaller:
         'soundfile',
         'numpy',
         'ffmpeg-python',
-        'googletrans==3.1.0a0'
+        'googletrans==3.1.0a0',
+        'librosa',
+        'pydub',
+        'noisereduce'
     ]
     
     OPTIONAL_PACKAGES = [
@@ -187,16 +190,48 @@ class AudioPreprocessor:
     def convert_to_wav(self, audio_path, target_sr=16000):
         """Convert audio to WAV format with target sample rate"""
         try:
-            audio = AudioSegment.from_file(audio_path)
-            audio = audio.set_channels(1)
-            audio = audio.set_frame_rate(target_sr)
+            # Use librosa for more reliable audio loading
+            audio_data, original_sr = librosa.load(audio_path, sr=None, mono=True)
+            
+            # Resample if needed
+            if original_sr != target_sr:
+                audio_data = librosa.resample(audio_data, orig_sr=original_sr, target_sr=target_sr)
+            
+            # Ensure audio is mono and has proper length
+            if len(audio_data.shape) > 1:
+                audio_data = np.mean(audio_data, axis=1)
+            
+            # Normalize audio to prevent issues
+            if np.max(np.abs(audio_data)) > 0:
+                audio_data = audio_data / np.max(np.abs(audio_data)) * 0.95
+            
+            # Ensure minimum length
+            min_samples = target_sr * 0.1  # At least 0.1 seconds
+            if len(audio_data) < min_samples:
+                # Pad with silence
+                padding = np.zeros(int(min_samples - len(audio_data)))
+                audio_data = np.concatenate([audio_data, padding])
             
             output_path = audio_path.rsplit('.', 1)[0] + '_processed.wav'
-            audio.export(output_path, format="wav")
+            sf.write(output_path, audio_data, target_sr, subtype='PCM_16')
             
+            print(f"Audio converted: {len(audio_data)} samples, {target_sr} Hz")
             return output_path
+            
         except Exception as e:
-            raise Exception(f"Error converting audio: {str(e)}")
+            print(f"Warning: Librosa conversion failed, trying pydub: {str(e)}")
+            # Fallback to pydub
+            try:
+                audio = AudioSegment.from_file(audio_path)
+                audio = audio.set_channels(1)
+                audio = audio.set_frame_rate(target_sr)
+                
+                output_path = audio_path.rsplit('.', 1)[0] + '_processed.wav'
+                audio.export(output_path, format="wav")
+                
+                return output_path
+            except Exception as e2:
+                raise Exception(f"Error converting audio: {str(e2)}")
 
     def reduce_noise(self, audio_path):
         """Apply noise reduction to audio"""
@@ -239,18 +274,20 @@ class AudioPreprocessor:
             if file_ext in self.supported_video_formats:
                 processed_path = self.extract_audio_from_video(file_path)
 
-            if progress_callback:
-                progress_callback("🔄 Converting to WAV format...")
-            processed_path = self.convert_to_wav(processed_path)
+            # Only convert to WAV if not already a WAV file or if it's a video file
+            if file_ext != '.wav' or file_ext in self.supported_video_formats:
+                if progress_callback:
+                    progress_callback("🔄 Converting to WAV format...")
+                processed_path = self.convert_to_wav(processed_path)
 
-            # Apply noise reduction
-            if apply_noise_reduction:
+            # Apply noise reduction only if requested and not already applied
+            if apply_noise_reduction and '_denoised' not in processed_path:
                 if progress_callback:
                     progress_callback("🔇 Applying noise reduction...")
                 processed_path = self.reduce_noise(processed_path)
 
-            # Normalize audio
-            if normalize:
+            # Normalize audio only if requested and not already applied
+            if normalize and '_normalized' not in processed_path:
                 if progress_callback:
                     progress_callback("📊 Normalizing audio levels...")
                 processed_path = self.normalize_audio(processed_path)
@@ -258,6 +295,7 @@ class AudioPreprocessor:
             if progress_callback:
                 progress_callback("✅ Audio preprocessing completed!")
             
+            print(f"Final processed audio path: {processed_path}")
             return processed_path
 
         except Exception as e:
@@ -606,8 +644,28 @@ class TranscriptionEngine:
             print(f"Transcribing audio file: {audio_path}")
             print(f"Language: {language}, Task: {task}")
 
+            # Validate audio file before transcription
+            self._validate_audio_file(audio_path)
+
             import time
             start_time = time.time()
+
+            # Load and validate audio with librosa first
+            try:
+                audio_data, sample_rate = librosa.load(audio_path, sr=16000, mono=True)
+                print(f"Audio loaded: {len(audio_data)} samples, {sample_rate} Hz")
+                
+                # Check if audio is too short
+                if len(audio_data) < 1600:  # Less than 0.1 seconds at 16kHz
+                    raise Exception("Audio file is too short for transcription (less than 0.1 seconds)")
+                
+                # Check if audio is mostly silence
+                if np.max(np.abs(audio_data)) < 0.01:
+                    raise Exception("Audio file appears to be mostly silence")
+                    
+            except Exception as e:
+                print(f"Audio validation failed: {str(e)}")
+                raise Exception(f"Audio file validation failed: {str(e)}")
 
             options = {
                 "task": task,
@@ -618,7 +676,43 @@ class TranscriptionEngine:
             if language:
                 options["language"] = language
 
-            result = self.model.transcribe(audio_path, **options)
+            # Add error handling for tensor size issues
+            try:
+                result = self.model.transcribe(audio_path, **options)
+            except RuntimeError as e:
+                error_msg = str(e).lower()
+                if "tensor" in error_msg and "size" in error_msg:
+                    print(f"Tensor size error detected: {str(e)}")
+                    print("Attempting to fix with alternative approach...")
+                    
+                    # Try with different options
+                    try:
+                        print("Retrying with fp16=True...")
+                        options["fp16"] = True
+                        result = self.model.transcribe(audio_path, **options)
+                    except RuntimeError as e2:
+                        print(f"Still getting tensor error: {str(e2)}")
+                        print("Trying with audio data directly...")
+                        
+                        # Try loading audio with librosa and passing the array directly
+                        try:
+                            audio_array, sr = librosa.load(audio_path, sr=16000, mono=True)
+                            # Ensure proper shape and type
+                            if len(audio_array.shape) > 1:
+                                audio_array = np.mean(audio_array, axis=1)
+                            
+                            # Normalize audio
+                            if np.max(np.abs(audio_array)) > 0:
+                                audio_array = audio_array / np.max(np.abs(audio_array)) * 0.95
+                            
+                            print(f"Passing audio array directly: {audio_array.shape}, {audio_array.dtype}")
+                            result = self.model.transcribe(audio_array, **options)
+                            
+                        except Exception as e3:
+                            print(f"Direct array approach failed: {str(e3)}")
+                            raise Exception(f"All transcription approaches failed. Original error: {str(e)}")
+                else:
+                    raise e
             
             end_time = time.time()
             processing_time = end_time - start_time
@@ -641,6 +735,34 @@ class TranscriptionEngine:
         except Exception as e:
             print(f"Transcription error: {str(e)}")
             raise Exception(f"Transcription failed: {str(e)}")
+
+    def _validate_audio_file(self, audio_path):
+        """Validate audio file before transcription"""
+        try:
+            # Check if file exists
+            if not os.path.exists(audio_path):
+                raise Exception(f"Audio file not found: {audio_path}")
+            
+            # Check file size
+            file_size = os.path.getsize(audio_path)
+            if file_size == 0:
+                raise Exception("Audio file is empty")
+            if file_size < 1024:  # Less than 1KB
+                raise Exception("Audio file is too small (less than 1KB)")
+            
+            # Try to load with soundfile to check format
+            try:
+                with sf.SoundFile(audio_path) as f:
+                    duration = len(f) / f.samplerate
+                    if duration < 0.1:
+                        raise Exception(f"Audio file is too short: {duration:.3f} seconds")
+                    print(f"Audio file validation passed: {duration:.2f} seconds, {f.samplerate} Hz, {f.channels} channels")
+            except Exception as e:
+                print(f"SoundFile validation warning: {str(e)}")
+                # Continue with librosa validation
+                
+        except Exception as e:
+            raise Exception(f"Audio file validation failed: {str(e)}")
 
     def get_segments_with_timestamps(self, result):
         """Extract segments with timestamps"""
@@ -1689,12 +1811,12 @@ class TranscriptionSystem:
             )
             self.temp_files.append(processed_audio)
 
-            # Step 2: Transcribe
+            # Step 2: Transcribe with fallback mechanism
             if self.progress_callback:
                 self.progress_callback("🎤 Transcribing audio...")
             
-            result = self.transcription_engine.transcribe_audio(processed_audio, language)
-            segments = self.transcription_engine.get_segments_with_timestamps(result)
+            # Try transcription with fallback to smaller models if needed
+            result, segments = self._transcribe_with_fallback(processed_audio, language)
 
             # Step 3: Speaker Diarization (Phase 1 Enhancement)
             speaker_segments = None
@@ -1740,6 +1862,48 @@ class TranscriptionSystem:
         finally:
             self._cleanup_temp_files()
 
+    def _transcribe_with_fallback(self, audio_path, language):
+        """Transcribe with fallback to smaller models if needed"""
+        model_sizes = ["medium", "base", "small", "tiny"]
+        current_model_size = self.transcription_engine.model_size
+        
+        # Start with the current model size
+        if current_model_size in model_sizes:
+            model_sizes.remove(current_model_size)
+            model_sizes.insert(0, current_model_size)
+        
+        for model_size in model_sizes:
+            try:
+                if self.progress_callback:
+                    self.progress_callback(f"🎤 Trying {model_size} model...")
+                
+                # Create new transcription engine with current model size
+                if model_size != self.transcription_engine.model_size:
+                    print(f"Switching to {model_size} model due to previous failure")
+                    self.transcription_engine = TranscriptionEngine(model_size, self.progress_callback)
+                
+                result = self.transcription_engine.transcribe_audio(audio_path, language)
+                segments = self.transcription_engine.get_segments_with_timestamps(result)
+                
+                if self.progress_callback:
+                    self.progress_callback(f"✅ Successfully transcribed with {model_size} model!")
+                
+                return result, segments
+                
+            except Exception as e:
+                error_msg = str(e).lower()
+                if "tensor" in error_msg and "size" in error_msg:
+                    print(f"Tensor size error with {model_size} model: {str(e)}")
+                    if model_size == model_sizes[-1]:  # Last model to try
+                        raise Exception(f"All model sizes failed with tensor errors. Last error: {str(e)}")
+                    continue
+                else:
+                    # Non-tensor error, don't retry
+                    raise e
+        
+        # This should never be reached, but just in case
+        raise Exception("Failed to transcribe with any available model")
+
     def _format_outputs(self, result, segments, speaker_segments=None, analytics=None):
         """Format outputs in different formats with Phase 1 enhancements"""
         outputs = {}
@@ -1774,11 +1938,27 @@ class TranscriptionSystem:
 
     def _generate_metadata(self, file_path, result, analytics=None):
         """Generate transcription metadata with Phase 1 enhancements"""
+        # Calculate duration and word count from analytics if available
+        duration_seconds = 0
+        total_words = 0
+        
+        if analytics and 'basic_stats' in analytics:
+            basic_stats = analytics['basic_stats']
+            duration_seconds = basic_stats.get('total_duration_seconds', 0)
+            total_words = basic_stats.get('total_words', 0)
+        else:
+            # Fallback: calculate from segments
+            segments = result.get('segments', [])
+            if segments:
+                duration_seconds = max(segment.get('end', 0) for segment in segments)
+                total_words = len(result.get('text', '').split())
+        
         metadata = {
             'filename': os.path.basename(file_path),
             'transcription_date': datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             'detected_language': result.get('language', 'Unknown'),
-            'duration': f"{result.get('duration', 0):.2f} seconds",
+            'duration': f"{duration_seconds:.2f} seconds",
+            'total_words': total_words,
             'model_used': result.get('model_used', f"Whisper {self.transcription_engine.model_size}"),
             'processing_time': f"{result.get('processing_time', 0):.2f} seconds",
             'system': "National Assembly Transcription System v2.1 (Phase 1 Enhanced)"
