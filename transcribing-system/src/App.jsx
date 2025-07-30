@@ -23,6 +23,7 @@ import AnalyticsDashboard from './components/AnalyticsDashboard';
 import ExportOptions from './components/ExportOptions';
 import { transcribeAPI } from './services/api';
 import { replaceSpeakerNames } from './components/TranscriptionResults';
+import nationalAssemblyLogo from './assets/Logo_National_Assembly_of_Pakistan.png';
 
 function App() {
   const [file, setFile] = useState(null);
@@ -310,11 +311,13 @@ function App() {
       <header className="bg-white shadow-sm border-b border-gray-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between items-center py-4">
-            <div className="flex items-center space-x-3">
-              <div className="bg-primary-600 p-2 rounded-lg">
-                <Mic className="h-6 w-6 text-white" />
-              </div>
-              <div>
+            <div className="flex items-center space-x-4">
+              <img 
+                src={nationalAssemblyLogo} 
+                alt="National Assembly of Pakistan" 
+                className="h-16 w-auto"
+              />
+              <div className="border-l border-gray-300 pl-4">
                 <h1 className="text-2xl font-bold text-gray-900">
                   Bilingual Transcription System
                 </h1>
@@ -572,40 +575,77 @@ function App() {
               </div>
             )}
 
-            {/* Welcome Message */}
-            {!file && !results && !isTranscribing && (
-              <div className="card text-center py-12">
-                <div className="max-w-md mx-auto">
-                  <div className="bg-primary-100 p-4 rounded-full w-16 h-16 mx-auto mb-4 flex items-center justify-center">
-                    <Mic className="h-8 w-8 text-primary-600" />
-                  </div>
-                  <h3 className="text-xl font-semibold text-gray-900 mb-2">
-                    Welcome to Bilingual Transcription System
-                  </h3>
-                  <p className="text-gray-600 mb-6">
-                    Upload an audio or video file to get started with transcription. 
-                    After transcription, you can translate the text to your preferred language.
-                  </p>
-                  <div className="flex justify-center space-x-4 text-sm text-gray-500">
-                    <div className="flex items-center">
-                      <CheckCircle className="h-4 w-4 mr-1" />
-                      <span>Urdu & English</span>
-                    </div>
-                    <div className="flex items-center">
-                      <CheckCircle className="h-4 w-4 mr-1" />
-                      <span>Separate Translation</span>
-                    </div>
-                    <div className="flex items-center">
-                      <CheckCircle className="h-4 w-4 mr-1" />
-                      <span>Multiple Formats</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
+                         {/* Welcome Message */}
+             {!file && !results && !isTranscribing && (
+               <div className="card text-center py-12">
+                 <div className="max-w-md mx-auto">
+                   <div className="bg-primary-100 p-4 rounded-full w-16 h-16 mx-auto mb-4 flex items-center justify-center">
+                     <img 
+                       src={nationalAssemblyLogo} 
+                       alt="National Assembly" 
+                       className="h-8 w-auto"
+                     />
+                   </div>
+                   <h3 className="text-xl font-semibold text-gray-900 mb-2">
+                     Welcome to Bilingual Transcription System
+                   </h3>
+                   <p className="text-gray-600 mb-6">
+                     Upload an audio or video file to get started with transcription. 
+                     After transcription, you can translate the text to your preferred language.
+                   </p>
+                   <div className="flex justify-center space-x-4 text-sm text-gray-500">
+                     <div className="flex items-center">
+                       <CheckCircle className="h-4 w-4 mr-1" />
+                       <span>Urdu & English</span>
+                     </div>
+                     <div className="flex items-center">
+                       <CheckCircle className="h-4 w-4 mr-1" />
+                       <span>Separate Translation</span>
+                     </div>
+                     <div className="flex items-center">
+                       <CheckCircle className="h-4 w-4 mr-1" />
+                       <span>Multiple Formats</span>
+                     </div>
+                   </div>
+                 </div>
+               </div>
+             )}
           </div>
         </div>
       </main>
+
+      {/* Footer */}
+      <footer className="bg-white border-t border-gray-200 mt-12">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+          <div className="flex flex-col md:flex-row justify-between items-center space-y-4 md:space-y-0">
+            <div className="flex items-center space-x-3">
+              <img 
+                src={nationalAssemblyLogo} 
+                alt="National Assembly of Pakistan" 
+                className="h-8 w-auto"
+              />
+              <div>
+                <p className="text-sm font-medium text-gray-900">
+                  National Assembly of Pakistan
+                </p>
+                <p className="text-xs text-gray-600">
+                  Official Bilingual Transcription System
+                </p>
+              </div>
+            </div>
+            
+            <div className="flex items-center space-x-6 text-sm text-gray-600">
+              <div className="flex items-center space-x-2">
+                <div className="w-2 h-2 bg-green-500 rounded-full"></div>
+                <span>System Status: Operational</span>
+              </div>
+              <div className="hidden md:block">
+                <span>© 2024 National Assembly of Pakistan. All rights reserved.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

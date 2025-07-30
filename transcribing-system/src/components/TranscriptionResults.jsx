@@ -258,9 +258,9 @@ const TranscriptionResults = ({ results, onTranslate, isTranslationResults = fal
           </div>
         </div>
         <div className="bg-gray-50 rounded-lg p-4 max-h-96 overflow-y-auto">
-          <pre className="whitespace-pre-wrap leading-relaxed font-nastaliq text-lg">
-            {displayText}
-          </pre>
+          <div className="whitespace-pre-wrap leading-relaxed">
+            {formatText(displayText)}
+          </div>
         </div>
         {showEditModal && renderEditModal()}
       </div>
@@ -296,9 +296,9 @@ const TranscriptionResults = ({ results, onTranslate, isTranslationResults = fal
           </div>
         </div>
         <div className="bg-gray-50 rounded-lg p-4 max-h-96 overflow-y-auto">
-          <pre className="whitespace-pre-wrap leading-relaxed font-nastaliq text-lg">
-            {displayText}
-          </pre>
+          <div className="whitespace-pre-wrap leading-relaxed">
+            {formatText(displayText)}
+          </div>
         </div>
         {showEditModal && renderEditModal()}
       </div>
@@ -453,4 +453,5 @@ const TranscriptionResults = ({ results, onTranslate, isTranslationResults = fal
   );
 };
 
+export { replaceSpeakerNames };
 export default TranscriptionResults; 
