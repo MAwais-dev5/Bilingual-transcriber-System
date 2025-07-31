@@ -24,6 +24,7 @@ import ExportOptions from './components/ExportOptions';
 import { transcribeAPI } from './services/api';
 import { replaceSpeakerNames } from './components/TranscriptionResults';
 import nationalAssemblyLogo from './assets/Logo_National_Assembly_of_Pakistan.png';
+import AboutModal from './components/AboutModal';
 
 function App() {
   const [file, setFile] = useState(null);
@@ -41,6 +42,7 @@ function App() {
   });
   const [showSettings, setShowSettings] = useState(false);
   const [isInitialized, setIsInitialized] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
 
   // Initialize the transcription system
   useEffect(() => {
@@ -633,19 +635,25 @@ function App() {
                 </p>
               </div>
             </div>
-            
             <div className="flex items-center space-x-6 text-sm text-gray-600">
               <div className="flex items-center space-x-2">
                 <div className="w-2 h-2 bg-green-500 rounded-full"></div>
                 <span>System Status: Operational</span>
               </div>
+              <button
+                className="text-primary-600 hover:underline font-semibold"
+                onClick={() => setAboutOpen(true)}
+              >
+                About / Credits
+              </button>
               <div className="hidden md:block">
-                <span>© 2024 National Assembly of Pakistan. All rights reserved.</span>
+                <span>© 2025 National Assembly of Pakistan. All rights reserved.</span>
               </div>
             </div>
           </div>
         </div>
       </footer>
+      <AboutModal open={aboutOpen} onClose={() => setAboutOpen(false)} />
     </div>
   );
 }

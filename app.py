@@ -164,14 +164,19 @@ def transcribe():
         noise_reduction = data.get('noise_reduction', True)
         normalize_audio = data.get('normalize_audio', True)
         enable_speaker_diarization = data.get('enable_speaker_diarization', True)  # Phase 1 enhancement
-        
+        model_size = data.get('modelSize', 'medium')  # <-- NEW: get model size from request
         # Handle auto-detect language
         if language == 'auto':
             language = None
-        
         if not filepath or not os.path.exists(filepath):
             return jsonify({'error': 'File not found'}), 404
-        
+        global transcription_system
+        # Re-initialize if model_size is different
+        if transcription_system is None or getattr(transcription_system.transcription_engine, 'model_size', 'medium') != model_size:
+            transcription_system = TranscriptionSystem(
+                model_size=model_size,
+                progress_callback=progress_callback
+            )
         if transcription_system is None:
             return jsonify({
                 'success': False,
@@ -179,17 +184,14 @@ def transcribe():
                 'status': 'initializing',
                 'message': 'The transcription system is loading models in the background. This may take a few minutes on first run.'
             }), 503
-        
         # Clear progress queue
         while not progress_queue.empty():
             progress_queue.get()
-        
         # Start transcription in a separate thread
         def transcribe_thread():
             try:
                 print(f"Starting transcription for file: {filepath}")
                 print(f"Language: {language}")
-                
                 result = transcription_system.transcribe_file(
                     file_path=filepath,
                     language=language,
@@ -197,11 +199,9 @@ def transcribe():
                     normalize_audio=normalize_audio,
                     enable_speaker_diarization=enable_speaker_diarization
                 )
-                
                 print(f"Transcription result: {result}")
                 print(f"Result success: {result.get('success')}")
                 print(f"Result transcription: {result.get('transcription')}")
-                
                 # Flatten the result structure for frontend compatibility with Phase 1 enhancements
                 if result.get('success') and result.get('transcription'):
                     flattened_result = {
@@ -226,7 +226,6 @@ def transcribe():
                     }
                 else:
                     flattened_result = result
-                
                 progress_queue.put({
                     'type': 'complete',
                     'result': flattened_result
@@ -236,16 +235,13 @@ def transcribe():
                     'type': 'error',
                     'error': str(e)
                 })
-        
         thread = threading.Thread(target=transcribe_thread)
         thread.start()
-        
         return jsonify({
             'success': True,
             'message': 'Transcription started',
             'job_id': 'transcription_job'
         })
-    
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
