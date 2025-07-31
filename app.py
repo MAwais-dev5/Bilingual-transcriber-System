@@ -46,16 +46,38 @@ def progress_callback(message):
     })
 
 def initialize_transcription_system():
-    """Initialize the transcription system"""
+    """Initialize the transcription system with enhanced error handling"""
     global transcription_system
     try:
         print("Starting transcription system initialization...")
         
-        # For now, just mark as ready without full initialization
-        # This allows the frontend to work while the system loads in background
-        print("Marking system as ready for basic operations...")
+        # Check system resources first
+        try:
+            import psutil
+            import shutil
+            
+            # Check disk space
+            total, used, free = shutil.disk_usage('.')
+            free_gb = free / (1024**3)
+            print(f"Available disk space: {free_gb:.1f}GB")
+            
+            if free_gb < 5.0:  # Less than 5GB
+                print("⚠️ Warning: Low disk space detected")
+            
+            # Check memory
+            memory = psutil.virtual_memory()
+            available_gb = memory.available / (1024**3)
+            print(f"Available memory: {available_gb:.1f}GB")
+            
+            if available_gb < 4.0:  # Less than 4GB
+                print("⚠️ Warning: Low memory detected")
+                
+        except ImportError:
+            print("⚠️ psutil not available, skipping system checks")
+        except Exception as e:
+            print(f"⚠️ System check failed: {str(e)}")
         
-        # Start background initialization
+        # Start background initialization with enhanced error handling
         def background_init():
             try:
                 print("Background: Installing dependencies...")
@@ -64,11 +86,34 @@ def initialize_transcription_system():
                 
                 print("Background: Initializing transcription system...")
                 global transcription_system
-                transcription_system = TranscriptionSystem(
-                    model_size="medium",
-                    progress_callback=progress_callback
-                )
-                print("Background: Transcription system initialized successfully!")
+                
+                # Try with medium model first, fallback to smaller if needed
+                try:
+                    transcription_system = TranscriptionSystem(
+                        model_size="medium",
+                        progress_callback=progress_callback
+                    )
+                    print("Background: Transcription system initialized successfully with medium model!")
+                except Exception as model_error:
+                    print(f"Medium model failed: {str(model_error)}")
+                    print("Trying with small model...")
+                    
+                    try:
+                        transcription_system = TranscriptionSystem(
+                            model_size="small",
+                            progress_callback=progress_callback
+                        )
+                        print("Background: Transcription system initialized successfully with small model!")
+                    except Exception as small_model_error:
+                        print(f"Small model also failed: {str(small_model_error)}")
+                        print("Trying with base model...")
+                        
+                        transcription_system = TranscriptionSystem(
+                            model_size="base",
+                            progress_callback=progress_callback
+                        )
+                        print("Background: Transcription system initialized successfully with base model!")
+                        
             except Exception as e:
                 print(f"Background initialization error: {str(e)}")
                 print(f"Traceback: {traceback.format_exc()}")
@@ -77,7 +122,7 @@ def initialize_transcription_system():
         init_thread = threading.Thread(target=background_init, daemon=True)
         init_thread.start()
         
-        print("Transcription system marked as ready (background initialization in progress)")
+        print("Transcription system initialization started in background")
         return True
     except Exception as e:
         print(f"Error in initialization setup: {str(e)}")
@@ -102,6 +147,70 @@ def get_status():
         'system_status': 'ready' if transcription_system is not None else 'initializing',
         'message': 'Transcription system is ready' if transcription_system is not None else 'Transcription system is still initializing'
     })
+
+@app.route('/api/system-info', methods=['GET'])
+def get_system_info():
+    """Get detailed system information including disk space and memory"""
+    try:
+        import psutil
+        import shutil
+        
+        # Get disk space
+        total, used, free = shutil.disk_usage('.')
+        disk_space = {
+            'total': total / (1024**3),
+            'used': used / (1024**3),
+            'available': free / (1024**3),
+            'percentage': (used / total) * 100
+        }
+        
+        # Get memory info
+        memory = psutil.virtual_memory()
+        memory_info = {
+            'total': memory.total / (1024**3),
+            'used': memory.used / (1024**3),
+            'available': memory.available / (1024**3),
+            'percentage': memory.percent
+        }
+        
+        # Get model status
+        model_status = 'unknown'
+        loading_progress = ''
+        
+        if transcription_system is not None:
+            model_status = 'ready'
+            if hasattr(transcription_system, 'transcription_engine'):
+                if hasattr(transcription_system.transcription_engine, 'is_loading'):
+                    if transcription_system.transcription_engine.is_loading:
+                        model_status = 'loading'
+                        loading_progress = 'Model is currently loading...'
+        else:
+            model_status = 'initializing'
+            loading_progress = 'Transcription system is being initialized...'
+        
+        return jsonify({
+            'diskSpace': disk_space,
+            'memory': memory_info,
+            'modelStatus': model_status,
+            'loadingProgress': loading_progress
+        })
+        
+    except ImportError:
+        return jsonify({
+            'error': 'psutil not available',
+            'diskSpace': None,
+            'memory': None,
+            'modelStatus': 'unknown',
+            'loadingProgress': 'System monitoring not available'
+        })
+    except Exception as e:
+        return jsonify({
+            'error': str(e),
+            'diskSpace': None,
+            'memory': None,
+            'modelStatus': 'error',
+            'loadingProgress': f'Error: {str(e)}'
+        })
 
 @app.route('/api/initialize', methods=['POST'])
 def initialize():

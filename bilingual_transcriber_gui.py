@@ -20,6 +20,8 @@ import datetime
 import json
 import traceback
 import ffmpeg
+import queue
+import time
 
 # Import core modules
 try:
@@ -614,29 +616,211 @@ class AnalyticsEngine:
 # ================================================================
 
 class TranscriptionEngine:
-    """Handle transcription using Whisper model"""
+    """Handle transcription using Whisper model with enhanced memory management"""
 
     def __init__(self, model_size="medium", progress_callback=None):
         self.model_size = model_size
         self.model = None
         self.progress_callback = progress_callback
+        self.model_cache_dir = os.path.expanduser("~/.cache/whisper")
+        self.is_loading = False
         self.load_model()
 
+    def _get_model_path(self):
+        """Get the expected model path for caching"""
+        model_name = f"{self.model_size}.pt"
+        return os.path.join(self.model_cache_dir, model_name)
+
+    def _check_disk_space(self):
+        """Check available disk space before loading model"""
+        try:
+            import shutil
+            total, used, free = shutil.disk_usage(self.model_cache_dir)
+            free_gb = free / (1024**3)
+            
+            # Model sizes in GB (approximate)
+            model_sizes = {
+                "tiny": 0.1,
+                "base": 0.2,
+                "small": 0.5,
+                "medium": 1.5,
+                "large": 3.0,
+                "large-v2": 3.0,
+                "large-v3": 3.0
+            }
+            
+            required_space = model_sizes.get(self.model_size, 2.0)
+            
+            if self.progress_callback:
+                self.progress_callback(f"💾 Checking disk space: {free_gb:.1f}GB available, {required_space}GB needed")
+            
+            if free_gb < required_space:
+                raise Exception(f"Insufficient disk space. Need {required_space}GB, but only {free_gb:.1f}GB available")
+            
+            return True
+        except Exception as e:
+            if self.progress_callback:
+                self.progress_callback(f"⚠️ Disk space check failed: {str(e)}")
+            return False
+
+    def _check_memory_usage(self):
+        """Check available memory before loading model"""
+        try:
+            import psutil
+            memory = psutil.virtual_memory()
+            available_gb = memory.available / (1024**3)
+            
+            # Memory requirements for different model sizes
+            memory_requirements = {
+                "tiny": 1.0,
+                "base": 1.5,
+                "small": 2.5,
+                "medium": 4.0,
+                "large": 8.0,
+                "large-v2": 8.0,
+                "large-v3": 8.0
+            }
+            
+            required_memory = memory_requirements.get(self.model_size, 4.0)
+            
+            if self.progress_callback:
+                self.progress_callback(f"🧠 Memory check: {available_gb:.1f}GB available, {required_memory}GB needed")
+            
+            if available_gb < required_memory:
+                if self.progress_callback:
+                    self.progress_callback(f"⚠️ Low memory warning: {available_gb:.1f}GB available, {required_memory}GB recommended")
+                return False
+            
+            return True
+        except ImportError:
+            if self.progress_callback:
+                self.progress_callback("⚠️ psutil not available, skipping memory check")
+            return True
+        except Exception as e:
+            if self.progress_callback:
+                self.progress_callback(f"⚠️ Memory check failed: {str(e)}")
+            return True
+
+    def _cleanup_old_models(self):
+        """Clean up old model files to free space"""
+        try:
+            if not os.path.exists(self.model_cache_dir):
+                return
+            
+            import time
+            current_time = time.time()
+            max_age = 30 * 24 * 3600  # 30 days
+            
+            for filename in os.listdir(self.model_cache_dir):
+                if filename.endswith('.pt'):
+                    filepath = os.path.join(self.model_cache_dir, filename)
+                    file_age = current_time - os.path.getmtime(filepath)
+                    
+                    if file_age > max_age:
+                        try:
+                            os.remove(filepath)
+                            if self.progress_callback:
+                                self.progress_callback(f"🗑️ Cleaned up old model: {filename}")
+                        except Exception as e:
+                            if self.progress_callback:
+                                self.progress_callback(f"⚠️ Failed to clean up {filename}: {str(e)}")
+        except Exception as e:
+            if self.progress_callback:
+                self.progress_callback(f"⚠️ Cleanup failed: {str(e)}")
+
     def load_model(self):
-        """Load Whisper model"""
+        """Load Whisper model with enhanced error handling and progress tracking"""
+        if self.is_loading:
+            if self.progress_callback:
+                self.progress_callback("⏳ Model is already loading, please wait...")
+            return
+        
+        self.is_loading = True
+        
         try:
             if self.progress_callback:
-                self.progress_callback(f"🤖 Loading Whisper {self.model_size} model...")
+                self.progress_callback(f"🔍 Checking system resources for {self.model_size} model...")
             
-            self.model = whisper.load_model(self.model_size)
+            # Check system resources
+            if not self._check_disk_space():
+                raise Exception("Insufficient disk space for model loading")
+            
+            if not self._check_memory_usage():
+                if self.progress_callback:
+                    self.progress_callback("⚠️ Low memory detected, but continuing...")
+            
+            # Clean up old models
+            self._cleanup_old_models()
+            
+            # Create cache directory
+            os.makedirs(self.model_cache_dir, exist_ok=True)
+            
+            if self.progress_callback:
+                self.progress_callback(f"🤖 Loading Whisper {self.model_size} model...")
+                self.progress_callback("📥 This may take several minutes on first run...")
+            
+            # Set environment variables for better performance
+            os.environ['WHISPER_CACHE_DIR'] = self.model_cache_dir
+            os.environ['TORCH_HOME'] = self.model_cache_dir
+            
+            # Load model with timeout protection
+            import signal
+            import threading
+            
+            def load_with_timeout():
+                try:
+                    self.model = whisper.load_model(self.model_size)
+                    return True
+                except Exception as e:
+                    return str(e)
+            
+            # Use threading to prevent blocking
+            result_queue = queue.Queue()
+            
+            def load_thread():
+                try:
+                    result = load_with_timeout()
+                    result_queue.put(('success', result))
+                except Exception as e:
+                    result_queue.put(('error', str(e)))
+            
+            thread = threading.Thread(target=load_thread)
+            thread.daemon = True
+            thread.start()
+            
+            # Wait for model loading with progress updates
+            timeout = 600  # 10 minutes
+            start_time = time.time()
+            
+            while thread.is_alive():
+                elapsed = time.time() - start_time
+                if elapsed > timeout:
+                    raise Exception(f"Model loading timed out after {timeout} seconds")
+                
+                if self.progress_callback and elapsed > 30:  # Show progress after 30 seconds
+                    self.progress_callback(f"⏳ Still loading model... ({elapsed:.0f}s elapsed)")
+                
+                time.sleep(1)
+            
+            # Check result
+            if not result_queue.empty():
+                status, result = result_queue.get()
+                if status == 'error':
+                    raise Exception(f"Model loading failed: {result}")
             
             if self.progress_callback:
                 self.progress_callback("✅ Model loaded successfully!")
+                
         except Exception as e:
-            raise Exception(f"Failed to load Whisper model: {str(e)}")
+            error_msg = f"Failed to load Whisper model: {str(e)}"
+            if self.progress_callback:
+                self.progress_callback(f"❌ {error_msg}")
+            raise Exception(error_msg)
+        finally:
+            self.is_loading = False
 
     def transcribe_audio(self, audio_path, language=None, task="transcribe"):
-        """Transcribe audio file using Whisper"""
+        """Transcribe audio file using Whisper with enhanced error handling"""
         try:
             if self.progress_callback:
                 self.progress_callback("🎤 Starting transcription...")

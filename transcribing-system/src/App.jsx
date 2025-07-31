@@ -13,7 +13,8 @@ import {
   Loader2,
   Play,
   Pause,
-  RotateCcw
+  RotateCcw,
+  Monitor
 } from 'lucide-react';
 import FileUpload from './components/FileUpload';
 import TranscriptionResults from './components/TranscriptionResults';
@@ -21,6 +22,7 @@ import ProgressIndicator from './components/ProgressIndicator';
 import SettingsPanel from './components/SettingsPanel';
 import AnalyticsDashboard from './components/AnalyticsDashboard';
 import ExportOptions from './components/ExportOptions';
+import SystemMonitor from './components/SystemMonitor';
 import { transcribeAPI } from './services/api';
 import { replaceSpeakerNames } from './components/TranscriptionResults';
 import nationalAssemblyLogo from './assets/Logo_National_Assembly_of_Pakistan.png';
@@ -43,6 +45,7 @@ function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [isInitialized, setIsInitialized] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [showSystemMonitor, setShowSystemMonitor] = useState(false);
 
   // Initialize the transcription system
   useEffect(() => {
@@ -330,6 +333,15 @@ function App() {
             </div>
             
             <div className="flex items-center space-x-4">
+              <button
+                onClick={() => setShowSystemMonitor(true)}
+                className="btn-secondary flex items-center space-x-2"
+                title="Monitor system resources and model status"
+              >
+                <Monitor className="h-4 w-4" />
+                <span>System Monitor</span>
+              </button>
+              
               <button
                 onClick={() => setShowSettings(!showSettings)}
                 className="btn-secondary flex items-center space-x-2"
@@ -647,13 +659,18 @@ function App() {
                 About / Credits
               </button>
               <div className="hidden md:block">
-                <span>© 2025 National Assembly of Pakistan. All rights reserved.</span>
+                <span>© 2025
+                   National Assembly of Pakistan. All rights reserved.</span>
               </div>
             </div>
           </div>
         </div>
       </footer>
       <AboutModal open={aboutOpen} onClose={() => setAboutOpen(false)} />
+      <SystemMonitor 
+        isVisible={showSystemMonitor} 
+        onClose={() => setShowSystemMonitor(false)} 
+      />
     </div>
   );
 }

@@ -2,10 +2,10 @@ import axios from 'axios';
 
 const API_BASE_URL = 'http://localhost:5000/api';
 
-// Create axios instance
+// Create axios instance with extended timeout for model loading
 const api = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 30000, // 30 seconds
+  timeout: 300000, // 5 minutes for large model loading
   headers: {
     'Content-Type': 'application/json',
   },
@@ -23,7 +23,7 @@ api.interceptors.request.use(
   }
 );
 
-// Response interceptor
+// Response interceptor with better error handling
 api.interceptors.response.use(
   (response) => {
     console.log('API Response:', response.status, response.config.url);
@@ -31,6 +31,17 @@ api.interceptors.response.use(
   },
   (error) => {
     console.error('API Response Error:', error.response?.status, error.response?.data);
+    
+    // Handle specific timeout errors
+    if (error.code === 'ECONNABORTED' || error.message.includes('timeout')) {
+      console.error('Request timed out - this may be due to large model loading');
+      return Promise.reject({
+        ...error,
+        message: 'Request timed out. Large models may take several minutes to load. Please try again.',
+        isTimeout: true
+      });
+    }
+    
     return Promise.reject(error);
   }
 );
@@ -48,9 +59,11 @@ export const transcribeAPI = {
     return response.data;
   },
 
-  // Initialize transcription system
+  // Initialize transcription system with extended timeout
   initialize: async () => {
-    const response = await api.post('/initialize');
+    const response = await api.post('/initialize', {}, {
+      timeout: 600000, // 10 minutes for initialization
+    });
     return response.data;
   },
 
@@ -63,13 +76,16 @@ export const transcribeAPI = {
       headers: {
         'Content-Type': 'multipart/form-data',
       },
+      timeout: 300000, // 5 minutes for large file uploads
     });
     return response.data;
   },
 
-  // Start transcription
+  // Start transcription with extended timeout
   transcribe: async (params) => {
-    const response = await api.post('/transcribe', params);
+    const response = await api.post('/transcribe', params, {
+      timeout: 600000, // 10 minutes for transcription with large models
+    });
     return response.data;
   },
 
@@ -81,7 +97,9 @@ export const transcribeAPI = {
 
   // Translate text
   translateText: async (params) => {
-    const response = await api.post('/translate', params);
+    const response = await api.post('/translate', params, {
+      timeout: 300000, // 5 minutes for translation
+    });
     return response.data;
   },
 
@@ -89,6 +107,7 @@ export const transcribeAPI = {
   downloadResult: async (format, result) => {
     const response = await api.post(`/download/${format}`, { result }, {
       responseType: 'blob',
+      timeout: 120000, // 2 minutes for downloads
     });
     return response;
   },
