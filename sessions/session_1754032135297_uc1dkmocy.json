@@ -1,0 +1,305 @@
+{
+  "id": "session_1754032135297_uc1dkmocy",
+  "timestamp": "2025-08-01T07:10:36.530Z",
+  "fileName": "Priyanka Chopra Best Advice __ English Motivational Speech....mp4",
+  "hasTranscription": true,
+  "hasTranslation": false,
+  "transcriptionText": "Every girl needs to be financially independent. So you're not just someone's wife or someone's daugh...",
+  "translationText": "undefined...",
+  "fileSize": 2112526,
+  "duration": "13.80 seconds",
+  "language": "en",
+  "transcription_results": {
+    "analytics": {
+      "basic_stats": {
+        "characters_per_minute": 1104.3478260869565,
+        "total_characters": 254,
+        "total_duration_formatted": "00:13",
+        "total_duration_seconds": 13.8,
+        "total_segments": 5,
+        "total_words": 42,
+        "words_per_minute": 182.6086956521739
+      },
+      "language_stats": {
+        "english_segments": 5,
+        "mixed_segments": 0,
+        "total_segments": 5,
+        "urdu_segments": 0
+      },
+      "processing_metrics": {
+        "detected_language": "en",
+        "model_used": "Whisper medium",
+        "processing_time": 59.78472137451172
+      },
+      "quality_metrics": {
+        "avg_confidence_score": -0.2715961087134577,
+        "confidence_percentage": 36.42019456432711,
+        "consistency_score": 73.69600000000001,
+        "segment_length_variance": 2.630399999999999
+      },
+      "speaker_stats": {
+        "Speaker 1": {
+          "avg_segment_length": 2.7600000000000002,
+          "segments": 5,
+          "total_time": 13.8,
+          "total_words": 42,
+          "words_per_minute": 182.6086956521739
+        }
+      }
+    },
+    "csv": "Start Time,End Time,Duration,Text,Words,Speaker\r\n00:00:00,00:00:02,2.40,Every girl needs to be financially independent.,7,Speaker 1\r\n00:00:02,00:00:06,4.00,So you're not just someone's wife or someone's daughter or someone's sister.,12,Speaker 1\r\n00:00:06,00:00:11,5.20,Your identity will be defined by your ability to be independent.,11,Speaker 1\r\n00:00:11,00:00:12,1.20,And that comes with finance.,5,Speaker 1\r\n00:00:12,00:00:13,1.00,In the world that we live today...,7,Speaker 1\r\n",
+    "ebu_stl": "0001\n00\n00\n00\n00\n0000\n0000\n00\n00\n00\n\n\n0001\n00\n01\n00\n00\n00000000\n00000209\n00\n01\n00\nEvery girl needs to be financially independent.                                                                 \n\n0002\n00\n02\n00\n00\n00000209\n00000610\n00\n01\n00\nSo you're not just someone's wife or someone's daughter or someone's sister.                                    \n\n0003\n00\n03\n00\n00\n00000610\n00001114\n00\n01\n00\nYour identity will be defined by your ability to be independent.                                                \n\n0004\n00\n04\n00\n00\n00001114\n00001220\n00\n01\n00\nAnd that comes with finance.                                                                                    \n\n0005\n00\n05\n00\n00\n00001220\n00001320\n00\n01\n00\nIn the world that we live today...                                                                              \n",
+    "json": "{\n  \"metadata\": {\n    \"file_info\": {\n      \"detected_language\": \"en\",\n      \"total_duration\": 13.8,\n      \"total_segments\": 5,\n      \"processing_timestamp\": \"2025-08-01T12:10:08.062364\"\n    },\n    \"transcription_info\": {\n      \"model_used\": \"whisper\",\n      \"confidence_score\": 0,\n      \"language_detection_confidence\": 0\n    }\n  },\n  \"segments\": [\n    {\n      \"start\": 0.0,\n      \"end\": 2.4,\n      \"text\": \"Every girl needs to be financially independent.\"\n    },\n    {\n      \"start\": 2.4,\n      \"end\": 6.4,\n      \"text\": \"So you're not just someone's wife or someone's daughter or someone's sister.\"\n    },\n    {\n      \"start\": 6.4,\n      \"end\": 11.6,\n      \"text\": \"Your identity will be defined by your ability to be independent.\"\n    },\n    {\n      \"start\": 11.6,\n      \"end\": 12.8,\n      \"text\": \"And that comes with finance.\"\n    },\n    {\n      \"start\": 12.8,\n      \"end\": 13.8,\n      \"text\": \"In the world that we live today...\"\n    }\n  ],\n  \"full_text\": \" Every girl needs to be financially independent. So you're not just someone's wife or someone's daughter or someone's sister. Your identity will be defined by your ability to be independent. And that comes with finance. In the world that we live today...\",\n  \"analytics\": {\n    \"basic_stats\": {\n      \"total_duration_seconds\": 13.8,\n      \"total_duration_formatted\": \"00:13\",\n      \"total_words\": 42,\n      \"total_characters\": 254,\n      \"total_segments\": 5,\n      \"words_per_minute\": 182.6086956521739,\n      \"characters_per_minute\": 1104.3478260869565\n    },\n    \"language_stats\": {\n      \"urdu_segments\": 0,\n      \"english_segments\": 5,\n      \"mixed_segments\": 0,\n      \"total_segments\": 5\n    },\n    \"speaker_stats\": {\n      \"Speaker 1\": {\n        \"total_time\": 13.8,\n        \"total_words\": 42,\n        \"segments\": 5,\n        \"avg_segment_length\": 2.7600000000000002,\n        \"words_per_minute\": 182.6086956521739\n      }\n    },\n    \"quality_metrics\": {\n      \"avg_confidence_score\": -0.2715961087134577,\n      \"confidence_percentage\": 36.42019456432711,\n      \"segment_length_variance\": 2.630399999999999,\n      \"consistency_score\": 73.69600000000001\n    },\n    \"processing_metrics\": {\n      \"detected_language\": \"en\",\n      \"processing_time\": 59.78472137451172,\n      \"model_used\": \"Whisper medium\"\n    }\n  },\n  \"speaker_segments\": [\n    {\n      \"start\": 0.0,\n      \"end\": 2.4,\n      \"text\": \"Every girl needs to be financially independent.\",\n      \"speaker\": \"Speaker 1\"\n    },\n    {\n      \"start\": 2.4,\n      \"end\": 6.4,\n      \"text\": \"So you're not just someone's wife or someone's daughter or someone's sister.\",\n      \"speaker\": \"Speaker 1\"\n    },\n    {\n      \"start\": 6.4,\n      \"end\": 11.6,\n      \"text\": \"Your identity will be defined by your ability to be independent.\",\n      \"speaker\": \"Speaker 1\"\n    },\n    {\n      \"start\": 11.6,\n      \"end\": 12.8,\n      \"text\": \"And that comes with finance.\",\n      \"speaker\": \"Speaker 1\"\n    },\n    {\n      \"start\": 12.8,\n      \"end\": 13.8,\n      \"text\": \"In the world that we live today...\",\n      \"speaker\": \"Speaker 1\"\n    }\n  ],\n  \"speaker_analysis\": {\n    \"Speaker 1\": {\n      \"total_time\": 13.8,\n      \"total_words\": 42,\n      \"segments\": 5\n    }\n  }\n}",
+    "markdown": "# Transcription Report\n\n**File:** Unknown\n**Language:** en\n**Duration:** 0m 13s\n**Total Segments:** 5\n\n## Analytics\n\n- **Total Words:** 42\n- **Words per Minute:** 182.6\n- **Characters per Minute:** 1104.3\n\n## Full Transcription\n\n Every girl needs to be financially independent. So you're not just someone's wife or someone's daughter or someone's sister. Your identity will be defined by your ability to be independent. And that comes with finance. In the world that we live today...\n\n## Segmented Transcription\n\n### Segment 1 (00:00:00 - 00:00:02)\n**Speaker:** Speaker 1\n\nEvery girl needs to be financially independent.\n\n### Segment 2 (00:00:02 - 00:00:06)\n**Speaker:** Speaker 1\n\nSo you're not just someone's wife or someone's daughter or someone's sister.\n\n### Segment 3 (00:00:06 - 00:00:11)\n**Speaker:** Speaker 1\n\nYour identity will be defined by your ability to be independent.\n\n### Segment 4 (00:00:11 - 00:00:12)\n**Speaker:** Speaker 1\n\nAnd that comes with finance.\n\n### Segment 5 (00:00:12 - 00:00:13)\n**Speaker:** Speaker 1\n\nIn the world that we live today...\n",
+    "metadata": {
+      "analytics": {
+        "basic_stats": {
+          "characters_per_minute": 1104.3478260869565,
+          "total_characters": 254,
+          "total_duration_formatted": "00:13",
+          "total_duration_seconds": 13.8,
+          "total_segments": 5,
+          "total_words": 42,
+          "words_per_minute": 182.6086956521739
+        },
+        "language_stats": {
+          "english_segments": 5,
+          "mixed_segments": 0,
+          "total_segments": 5,
+          "urdu_segments": 0
+        },
+        "processing_metrics": {
+          "detected_language": "en",
+          "model_used": "Whisper medium",
+          "processing_time": 59.78472137451172
+        },
+        "quality_metrics": {
+          "avg_confidence_score": -0.2715961087134577,
+          "confidence_percentage": 36.42019456432711,
+          "consistency_score": 73.69600000000001,
+          "segment_length_variance": 2.630399999999999
+        },
+        "speaker_stats": {
+          "Speaker 1": {
+            "avg_segment_length": 2.7600000000000002,
+            "segments": 5,
+            "total_time": 13.8,
+            "total_words": 42,
+            "words_per_minute": 182.6086956521739
+          }
+        }
+      },
+      "detected_language": "en",
+      "duration": "13.80 seconds",
+      "filename": "Priyanka_Chopra_Best_Advice____English_Motivational_Speech....mp4",
+      "model_used": "Whisper medium",
+      "processing_time": "59.78 seconds",
+      "system": "National Assembly Transcription System v2.1 (Phase 1 Enhanced)",
+      "total_words": 42,
+      "transcription_date": "2025-08-01 12:10:08"
+    },
+    "plain_text": "Every girl needs to be financially independent. So you're not just someone's wife or someone's daughter or someone's sister. Your identity will be defined by your ability to be independent. And that comes with finance. In the world that we live today...",
+    "raw_result": {
+      "language": "en",
+      "model_used": "Whisper medium",
+      "processing_time": 59.78472137451172,
+      "segments": [
+        {
+          "avg_logprob": -0.2715961087134577,
+          "compression_ratio": 1.5714285714285714,
+          "end": 2.4,
+          "id": 0,
+          "no_speech_prob": 0.106174997985363,
+          "seek": 0,
+          "start": 0,
+          "temperature": 0,
+          "text": " Every girl needs to be financially independent.",
+          "tokens": [
+            50364,
+            2048,
+            2013,
+            2203,
+            281,
+            312,
+            20469,
+            6695,
+            13,
+            50484
+          ]
+        },
+        {
+          "avg_logprob": -0.2715961087134577,
+          "compression_ratio": 1.5714285714285714,
+          "end": 6.4,
+          "id": 1,
+          "no_speech_prob": 0.106174997985363,
+          "seek": 0,
+          "start": 2.4,
+          "temperature": 0,
+          "text": " So you're not just someone's wife or someone's daughter or someone's sister.",
+          "tokens": [
+            50484,
+            407,
+            291,
+            434,
+            406,
+            445,
+            1580,
+            311,
+            3836,
+            420,
+            1580,
+            311,
+            4653,
+            420,
+            1580,
+            311,
+            4892,
+            13,
+            50684
+          ]
+        },
+        {
+          "avg_logprob": -0.2715961087134577,
+          "compression_ratio": 1.5714285714285714,
+          "end": 11.6,
+          "id": 2,
+          "no_speech_prob": 0.106174997985363,
+          "seek": 0,
+          "start": 6.4,
+          "temperature": 0,
+          "text": " Your identity will be defined by your ability to be independent.",
+          "tokens": [
+            50684,
+            2260,
+            6575,
+            486,
+            312,
+            7642,
+            538,
+            428,
+            3485,
+            281,
+            312,
+            6695,
+            13,
+            50944
+          ]
+        },
+        {
+          "avg_logprob": -0.2715961087134577,
+          "compression_ratio": 1.5714285714285714,
+          "end": 12.8,
+          "id": 3,
+          "no_speech_prob": 0.106174997985363,
+          "seek": 0,
+          "start": 11.6,
+          "temperature": 0,
+          "text": " And that comes with finance.",
+          "tokens": [
+            50944,
+            400,
+            300,
+            1487,
+            365,
+            10719,
+            13,
+            51004
+          ]
+        },
+        {
+          "avg_logprob": -0.2715961087134577,
+          "compression_ratio": 1.5714285714285714,
+          "end": 13.8,
+          "id": 4,
+          "no_speech_prob": 0.106174997985363,
+          "seek": 0,
+          "start": 12.8,
+          "temperature": 0,
+          "text": " In the world that we live today...",
+          "tokens": [
+            51004,
+            682,
+            264,
+            1002,
+            300,
+            321,
+            1621,
+            965,
+            485,
+            51054
+          ]
+        }
+      ],
+      "text": " Every girl needs to be financially independent. So you're not just someone's wife or someone's daughter or someone's sister. Your identity will be defined by your ability to be independent. And that comes with finance. In the world that we live today..."
+    },
+    "segments": [
+      {
+        "end": 2.4,
+        "start": 0,
+        "text": "Every girl needs to be financially independent."
+      },
+      {
+        "end": 6.4,
+        "start": 2.4,
+        "text": "So you're not just someone's wife or someone's daughter or someone's sister."
+      },
+      {
+        "end": 11.6,
+        "start": 6.4,
+        "text": "Your identity will be defined by your ability to be independent."
+      },
+      {
+        "end": 12.8,
+        "start": 11.6,
+        "text": "And that comes with finance."
+      },
+      {
+        "end": 13.8,
+        "start": 12.8,
+        "text": "In the world that we live today..."
+      }
+    ],
+    "speaker_annotated_srt": "1\n00:00:00,000 --> 00:00:02,399\nSpeaker 1: Every girl needs to be financially independent.\n\n2\n00:00:02,399 --> 00:00:06,400\nSpeaker 1: So you're not just someone's wife or someone's daughter or someone's sister.\n\n3\n00:00:06,400 --> 00:00:11,599\nSpeaker 1: Your identity will be defined by your ability to be independent.\n\n4\n00:00:11,599 --> 00:00:12,800\nSpeaker 1: And that comes with finance.\n\n5\n00:00:12,800 --> 00:00:13,800\nSpeaker 1: In the world that we live today...\n",
+    "speaker_annotated_text": "Speaker 1: Every girl needs to be financially independent. So you're not just someone's wife or someone's daughter or someone's sister. Your identity will be defined by your ability to be independent. And that comes with finance. In the world that we live today...",
+    "speaker_segments": [
+      {
+        "end": 2.4,
+        "speaker": "Speaker 1",
+        "start": 0,
+        "text": "Every girl needs to be financially independent."
+      },
+      {
+        "end": 6.4,
+        "speaker": "Speaker 1",
+        "start": 2.4,
+        "text": "So you're not just someone's wife or someone's daughter or someone's sister."
+      },
+      {
+        "end": 11.6,
+        "speaker": "Speaker 1",
+        "start": 6.4,
+        "text": "Your identity will be defined by your ability to be independent."
+      },
+      {
+        "end": 12.8,
+        "speaker": "Speaker 1",
+        "start": 11.6,
+        "text": "And that comes with finance."
+      },
+      {
+        "end": 13.8,
+        "speaker": "Speaker 1",
+        "start": 12.8,
+        "text": "In the world that we live today..."
+      }
+    ],
+    "srt_subtitles": "1\n00:00:00,000 --> 00:00:02,399\nEvery girl needs to be financially independent.\n\n2\n00:00:02,399 --> 00:00:06,400\nSo you're not just someone's wife or someone's daughter or someone's sister.\n\n3\n00:00:06,400 --> 00:00:11,599\nYour identity will be defined by your ability to be independent.\n\n4\n00:00:11,599 --> 00:00:12,800\nAnd that comes with finance.\n\n5\n00:00:12,800 --> 00:00:13,800\nIn the world that we live today...\n",
+    "success": true,
+    "timestamped_text": "[00:00:00 - 00:00:02] Every girl needs to be financially independent.\n[00:00:02 - 00:00:06] So you're not just someone's wife or someone's daughter or someone's sister.\n[00:00:06 - 00:00:11] Your identity will be defined by your ability to be independent.\n[00:00:11 - 00:00:12] And that comes with finance.\n[00:00:12 - 00:00:13] In the world that we live today...",
+    "vtt": "WEBVTT\n\n00:00:00.000 --> 00:00:02.399\n<v Speaker 1>Every girl needs to be financially independent.\n\n00:00:02.399 --> 00:00:06.400\n<v Speaker 1>So you're not just someone's wife or someone's daughter or someone's sister.\n\n00:00:06.400 --> 00:00:11.599\n<v Speaker 1>Your identity will be defined by your ability to be independent.\n\n00:00:11.599 --> 00:00:12.800\n<v Speaker 1>And that comes with finance.\n\n00:00:12.800 --> 00:00:13.800\n<v Speaker 1>In the world that we live today...\n",
+    "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<transcription>\n  <metadata>\n    <language>en</language>\n    <total_duration>13.8</total_duration>\n    <total_segments>5</total_segments>\n    <timestamp>2025-08-01T12:10:08.062364</timestamp>\n  </metadata>\n  <full_text>\n     Every girl needs to be financially independent. So you're not just someone's wife or someone's daughter or someone's sister. Your identity will be defined by your ability to be independent. And that comes with finance. In the world that we live today...\n  </full_text>\n  <segments>\n    <segment id=\"1\">\n      <start>0.0</start>\n      <end>2.4</end>\n      <text>Every girl needs to be financially independent.</text>\n      <speaker>Speaker 1</speaker>\n    </segment>\n    <segment id=\"2\">\n      <start>2.4</start>\n      <end>6.4</end>\n      <text>So you're not just someone's wife or someone's daughter or someone's sister.</text>\n      <speaker>Speaker 1</speaker>\n    </segment>\n    <segment id=\"3\">\n      <start>6.4</start>\n      <end>11.6</end>\n      <text>Your identity will be defined by your ability to be independent.</text>\n      <speaker>Speaker 1</speaker>\n    </segment>\n    <segment id=\"4\">\n      <start>11.6</start>\n      <end>12.8</end>\n      <text>And that comes with finance.</text>\n      <speaker>Speaker 1</speaker>\n    </segment>\n    <segment id=\"5\">\n      <start>12.8</start>\n      <end>13.8</end>\n      <text>In the world that we live today...</text>\n      <speaker>Speaker 1</speaker>\n    </segment>\n  </segments>\n</transcription>"
+  },
+  "translation_results": null,
+  "saved_at": "2025-08-01T12:10:36.839433"
+}

@@ -117,6 +117,48 @@ export const transcribeAPI = {
     const response = await api.post('/cleanup', params);
     return response.data;
   },
+
+  // Session management
+  clearSession: async (params) => {
+    const response = await api.post('/session/clear', params);
+    return response.data;
+  },
+
+  // Get session status
+  getSessionStatus: async () => {
+    const response = await api.get('/session/status');
+    return response.data;
+  },
+
+  // Save session to server storage
+  saveSession: async (sessionData) => {
+    const response = await api.post('/sessions/save', { session: sessionData });
+    return response.data;
+  },
+
+  // Get all saved sessions
+  getSessions: async () => {
+    const response = await api.get('/sessions/list');
+    return response.data;
+  },
+
+  // Get specific session
+  getSession: async (sessionId) => {
+    const response = await api.get(`/sessions/${sessionId}`);
+    return response.data;
+  },
+
+  // Delete specific session
+  deleteSession: async (sessionId) => {
+    const response = await api.delete(`/sessions/${sessionId}`);
+    return response.data;
+  },
+
+  // Cleanup old sessions
+  cleanupSessions: async (maxSessions = 50) => {
+    const response = await api.post('/sessions/cleanup', { max_sessions: maxSessions });
+    return response.data;
+  },
 };
 
 export default api; 

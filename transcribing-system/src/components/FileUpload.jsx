@@ -57,10 +57,15 @@ const FileUpload = ({ onFileUpload, file, disabled }) => {
               onClick={removeFile}
               disabled={disabled}
               className="text-gray-400 hover:text-gray-600 disabled:opacity-50"
+              title="Remove file and clear session"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
+        </div>
+        <div className="mt-2 text-xs text-gray-600">
+          <p>✓ File ready for transcription</p>
+          <p>💡 Tip: Use "New Transcription Session" to start fresh</p>
         </div>
       </div>
     );

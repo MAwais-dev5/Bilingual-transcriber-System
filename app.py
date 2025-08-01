@@ -13,6 +13,8 @@ import traceback
 from werkzeug.utils import secure_filename
 import threading
 import queue
+import uuid
+from datetime import datetime
 
 # Import the transcription system
 from bilingual_transcriber_gui import TranscriptionSystem, DependencyInstaller
@@ -22,14 +24,16 @@ CORS(app)
 
 # Configuration
 UPLOAD_FOLDER = 'uploads'
+SESSIONS_FOLDER = 'sessions'  # New folder for session storage
 ALLOWED_EXTENSIONS = {'mp3', 'mp4', 'wav', 'm4a', 'avi', 'mov', 'mkv', 'flv', 'webm'}
 MAX_CONTENT_LENGTH = 500 * 1024 * 1024  # 500MB max file size
 
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
 app.config['MAX_CONTENT_LENGTH'] = MAX_CONTENT_LENGTH
 
-# Create upload folder if it doesn't exist
+# Create folders if they don't exist
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+os.makedirs(SESSIONS_FOLDER, exist_ok=True)
 
 # Global transcription system instance
 transcription_system = None
@@ -44,6 +48,86 @@ def progress_callback(message):
         'type': 'progress',
         'message': message
     })
+
+def save_session_to_storage(session_data):
+    """Save session data to server storage"""
+    try:
+        session_id = session_data.get('id', str(uuid.uuid4()))
+        session_file = os.path.join(SESSIONS_FOLDER, f"{session_id}.json")
+        
+        # Add metadata
+        session_data['saved_at'] = datetime.now().isoformat()
+        
+        with open(session_file, 'w', encoding='utf-8') as f:
+            json.dump(session_data, f, indent=2, ensure_ascii=False)
+        
+        # Add file size after writing
+        session_data['file_size'] = os.path.getsize(session_file)
+        
+        return True
+    except Exception as e:
+        print(f"Error saving session: {e}")
+        return False
+
+def load_session_from_storage(session_id):
+    """Load session data from server storage"""
+    try:
+        session_file = os.path.join(SESSIONS_FOLDER, f"{session_id}.json")
+        if os.path.exists(session_file):
+            with open(session_file, 'r', encoding='utf-8') as f:
+                return json.load(f)
+        return None
+    except Exception as e:
+        print(f"Error loading session: {e}")
+        return None
+
+def get_all_sessions():
+    """Get all saved sessions from storage"""
+    try:
+        print(f"Scanning sessions folder: {SESSIONS_FOLDER}")
+        sessions = []
+        if os.path.exists(SESSIONS_FOLDER):
+            for filename in os.listdir(SESSIONS_FOLDER):
+                if filename.endswith('.json'):
+                    session_id = filename.replace('.json', '')
+                    print(f"Found session file: {filename}")
+                    session_data = load_session_from_storage(session_id)
+                    if session_data:
+                        sessions.append(session_data)
+                        print(f"Loaded session: {session_data.get('fileName', 'Unknown')}")
+                    else:
+                        print(f"Failed to load session: {session_id}")
+        else:
+            print(f"Sessions folder does not exist: {SESSIONS_FOLDER}")
+        
+        # Sort by timestamp (newest first)
+        sessions.sort(key=lambda x: x.get('timestamp', ''), reverse=True)
+        print(f"Total sessions loaded: {len(sessions)}")
+        return sessions
+    except Exception as e:
+        print(f"Error getting sessions: {e}")
+        return []
+
+def cleanup_old_sessions(max_sessions=50):
+    """Clean up old sessions, keeping only the most recent ones"""
+    try:
+        sessions = get_all_sessions()
+        if len(sessions) > max_sessions:
+            # Keep only the most recent sessions
+            sessions_to_keep = sessions[:max_sessions]
+            sessions_to_delete = sessions[max_sessions:]
+            
+            for session in sessions_to_delete:
+                session_id = session.get('id')
+                if session_id:
+                    session_file = os.path.join(SESSIONS_FOLDER, f"{session_id}.json")
+                    if os.path.exists(session_file):
+                        os.remove(session_file)
+                        print(f"Deleted old session: {session_id}")
+            
+            print(f"Cleaned up {len(sessions_to_delete)} old sessions")
+    except Exception as e:
+        print(f"Error cleaning up sessions: {e}")
 
 def initialize_transcription_system():
     """Initialize the transcription system with enhanced error handling"""
@@ -532,6 +616,147 @@ def cleanup():
         
         return jsonify({'success': True, 'message': 'Cleanup completed'})
     
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/session/clear', methods=['POST'])
+def clear_session():
+    """Clear current session and clean up files"""
+    try:
+        data = request.get_json()
+        filepath = data.get('filepath')
+        
+        # Clean up uploaded file if provided
+        if filepath and os.path.exists(filepath):
+            try:
+                os.remove(filepath)
+            except Exception as e:
+                print(f"Warning: Could not remove file {filepath}: {e}")
+        
+        # Clear progress queue
+        while not progress_queue.empty():
+            progress_queue.get()
+        
+        return jsonify({
+            'success': True, 
+            'message': 'Session cleared successfully'
+        })
+    
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/session/status', methods=['GET'])
+def get_session_status():
+    """Get current session status"""
+    try:
+        return jsonify({
+            'success': True,
+            'transcription_system_ready': transcription_system is not None,
+            'system_status': 'ready' if transcription_system is not None else 'initializing',
+            'message': 'Session status retrieved successfully'
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/sessions/save', methods=['POST'])
+def save_session():
+    """Save session data to server storage"""
+    try:
+        data = request.get_json()
+        session_data = data.get('session')
+        
+        print(f"Received session save request: {session_data.get('fileName', 'Unknown') if session_data else 'No data'}")
+        
+        if not session_data:
+            print("Error: No session data provided")
+            return jsonify({'error': 'No session data provided'}), 400
+        
+        # Ensure session has an ID
+        if 'id' not in session_data:
+            session_data['id'] = str(uuid.uuid4())
+        
+        print(f"Saving session with ID: {session_data['id']}")
+        
+        # Save to storage
+        success = save_session_to_storage(session_data)
+        
+        if success:
+            print(f"Session saved successfully: {session_data['id']}")
+            # Clean up old sessions periodically
+            cleanup_old_sessions()
+            return jsonify({
+                'success': True,
+                'message': 'Session saved successfully',
+                'session_id': session_data['id']
+            })
+        else:
+            print(f"Failed to save session: {session_data['id']}")
+            return jsonify({'error': 'Failed to save session'}), 500
+    
+    except Exception as e:
+        print(f"Error in save_session: {str(e)}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/sessions/list', methods=['GET'])
+def list_sessions():
+    """Get all saved sessions"""
+    try:
+        print("Received request to list sessions")
+        sessions = get_all_sessions()
+        print(f"Found {len(sessions)} sessions")
+        return jsonify({
+            'success': True,
+            'sessions': sessions,
+            'total': len(sessions)
+        })
+    except Exception as e:
+        print(f"Error in list_sessions: {str(e)}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/sessions/<session_id>', methods=['GET'])
+def get_session(session_id):
+    """Get a specific session by ID"""
+    try:
+        session_data = load_session_from_storage(session_id)
+        if session_data:
+            return jsonify({
+                'success': True,
+                'session': session_data
+            })
+        else:
+            return jsonify({'error': 'Session not found'}), 404
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/sessions/<session_id>', methods=['DELETE'])
+def delete_session(session_id):
+    """Delete a specific session"""
+    try:
+        session_file = os.path.join(SESSIONS_FOLDER, f"{session_id}.json")
+        if os.path.exists(session_file):
+            os.remove(session_file)
+            return jsonify({
+                'success': True,
+                'message': 'Session deleted successfully'
+            })
+        else:
+            return jsonify({'error': 'Session not found'}), 404
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/sessions/cleanup', methods=['POST'])
+def cleanup_sessions():
+    """Clean up old sessions"""
+    try:
+        data = request.get_json()
+        max_sessions = data.get('max_sessions', 50)
+        
+        cleanup_old_sessions(max_sessions)
+        
+        return jsonify({
+            'success': True,
+            'message': f'Cleanup completed. Keeping {max_sessions} most recent sessions.'
+        })
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 

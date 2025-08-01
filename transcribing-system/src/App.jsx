@@ -14,7 +14,10 @@ import {
   Play,
   Pause,
   RotateCcw,
-  Monitor
+  Monitor,
+  Plus,
+  RefreshCw,
+  X
 } from 'lucide-react';
 import FileUpload from './components/FileUpload';
 import TranscriptionResults from './components/TranscriptionResults';
@@ -46,6 +49,165 @@ function App() {
   const [isInitialized, setIsInitialized] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [showSystemMonitor, setShowSystemMonitor] = useState(false);
+  
+  // New state for session management
+  const [sessionHistory, setSessionHistory] = useState([]);
+  const [currentSessionId, setCurrentSessionId] = useState(null);
+  const [showSessionHistory, setShowSessionHistory] = useState(false);
+
+  // Generate unique session ID
+  const generateSessionId = () => {
+    return `session_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+  };
+
+  // Save current session to server storage
+  const saveCurrentSession = async () => {
+    try {
+      if (results || translationResults) {
+        console.log('Saving current session...', { 
+          hasResults: !!results, 
+          hasTranslation: !!translationResults,
+          sessionId: currentSessionId 
+        });
+        
+        const currentSession = {
+          id: currentSessionId || generateSessionId(),
+          timestamp: new Date().toISOString(),
+          fileName: file?.name || 'Unknown',
+          hasTranscription: !!results,
+          hasTranslation: !!translationResults,
+          transcriptionText: results?.plain_text?.substring(0, 100) + '...' || '',
+          translationText: translationResults?.translated_text?.substring(0, 100) + '...' || '',
+          fileSize: file?.size || 0,
+          duration: results?.metadata?.duration || 'Unknown',
+          language: results?.metadata?.detected_language || 'Auto-detected',
+          // Store full results for restoration
+          transcription_results: results,
+          translation_results: translationResults
+        };
+        
+        try {
+          const response = await transcribeAPI.saveSession(currentSession);
+          console.log('Session saved successfully:', response);
+        } catch (error) {
+          console.error('Could not save session to server:', error);
+        }
+      } else {
+        console.log('No results to save for current session');
+      }
+    } catch (error) {
+      console.error('Error saving current session:', error);
+    }
+  };
+
+  // Start a new transcription session
+  const startNewSession = async () => {
+    try {
+      // Save current session to server storage if it has results
+      await saveCurrentSession();
+      
+      // Clear session on backend if we have a file
+      if (file) {
+        try {
+          await transcribeAPI.clearSession({ filepath: file.path || file.name });
+        } catch (error) {
+          console.warn('Could not clear session on backend:', error);
+        }
+      }
+      
+      const sessionId = generateSessionId();
+      setCurrentSessionId(sessionId);
+      setFile(null);
+      setResults(null);
+      setTranslationResults(null);
+      setProgress([]);
+      setIsTranscribing(false);
+      setIsTranslating(false);
+      
+      toast.success('New transcription session started!');
+    } catch (error) {
+      console.error('Error starting new session:', error);
+      toast.error('Failed to start new session');
+    }
+  };
+
+  // Load a previous session
+  const loadSession = async (session) => {
+    try {
+      setCurrentSessionId(session.id);
+      
+      // Try to load the full session data from server
+      try {
+        const sessionData = await transcribeAPI.getSession(session.id);
+        console.log('Loaded session data:', sessionData);
+        
+        if (sessionData.success && sessionData.session) {
+          // Restore session data if available
+          const fullSession = sessionData.session;
+          
+          // Note: We can't restore the actual file, but we can restore the results
+          if (fullSession.transcription_results) {
+            setResults(fullSession.transcription_results);
+            toast.success(`Session loaded: ${session.fileName} - Transcription results restored`);
+          } else if (fullSession.translation_results) {
+            setTranslationResults(fullSession.translation_results);
+            toast.success(`Session loaded: ${session.fileName} - Translation results restored`);
+          } else {
+            toast.info(`Session loaded: ${session.fileName} (metadata only)`);
+          }
+        } else {
+          toast.info(`Session loaded: ${session.fileName} (metadata only)`);
+        }
+      } catch (error) {
+        console.warn('Could not load full session data:', error);
+        toast.info(`Session loaded: ${session.fileName} (metadata only)`);
+      }
+    } catch (error) {
+      console.error('Error loading session:', error);
+      toast.error('Failed to load session');
+    }
+  };
+
+  // Clear current session completely
+  const clearCurrentSession = async () => {
+    try {
+      // Clear session on backend if we have a file
+      if (file) {
+        try {
+          await transcribeAPI.clearSession({ filepath: file.path || file.name });
+        } catch (error) {
+          console.warn('Could not clear session on backend:', error);
+        }
+      }
+      
+      setFile(null);
+      setResults(null);
+      setTranslationResults(null);
+      setProgress([]);
+      setIsTranscribing(false);
+      setIsTranslating(false);
+      setCurrentSessionId(null);
+      toast.success('Current session cleared!');
+    } catch (error) {
+      console.error('Error clearing session:', error);
+      toast.error('Failed to clear session');
+    }
+  };
+
+  // Load sessions from server storage
+  const loadSessionsFromServer = async () => {
+    try {
+      const response = await transcribeAPI.getSessions();
+      if (response.success) {
+        setSessionHistory(response.sessions || []);
+        console.log(`Loaded ${response.total} sessions from server`);
+      }
+    } catch (error) {
+      console.error('Error loading sessions from server:', error);
+      // Fallback to empty array
+      setSessionHistory([]);
+    }
+  };
 
   // Initialize the transcription system
   useEffect(() => {
@@ -123,10 +285,12 @@ function App() {
               setIsTranscribing(false);
               setResults(completeMessage.result);
               toast.success('Transcription completed!');
+              saveCurrentSession(); // Save on completion
             } else if (isTranslating) {
               setIsTranslating(false);
               setTranslationResults(completeMessage.result);
               toast.success('Translation completed!');
+              saveCurrentSession(); // Save on completion
             }
           }
           
@@ -150,16 +314,52 @@ function App() {
     return () => clearInterval(interval);
   }, [isTranscribing, isTranslating]);
 
+  // Load sessions from server on app startup
+  useEffect(() => {
+    loadSessionsFromServer();
+  }, []);
+
   const handleFileUpload = useCallback((uploadedFile) => {
     setFile(uploadedFile);
-    setResults(null);
-    setProgress([]);
-  }, []);
+    
+    if (uploadedFile) {
+      // New file uploaded - clear previous results
+      setResults(null);
+      setTranslationResults(null);
+      setProgress([]);
+      
+      // Generate new session ID if not already set
+      if (!currentSessionId) {
+        setCurrentSessionId(generateSessionId());
+      }
+      
+      toast.success(`File "${uploadedFile.name}" uploaded successfully`);
+    } else {
+      // File removed - clear everything
+      setResults(null);
+      setTranslationResults(null);
+      setProgress([]);
+      setCurrentSessionId(null);
+      
+      toast.info('File removed. Ready for new upload.');
+    }
+  }, [currentSessionId]);
 
   const handleTranscribe = async () => {
     if (!file) {
       toast.error('Please select a file first');
       return;
+    }
+
+    // Check if we have previous results and warn user
+    if (results || translationResults) {
+      const hasResults = results ? 'transcription' : '';
+      const hasTranslation = translationResults ? 'translation' : '';
+      const both = results && translationResults ? 'transcription and translation' : `${hasResults}${hasResults && hasTranslation ? ' and ' : ''}${hasTranslation}`;
+      
+      if (!window.confirm(`Starting a new transcription will clear the current ${both} results. Do you want to continue?`)) {
+        return;
+      }
     }
 
     // Check system status before proceeding
@@ -177,6 +377,7 @@ function App() {
     setIsTranscribing(true);
     setProgress([]);
     setResults(null);
+    setTranslationResults(null); // Clear previous translation results
 
     try {
       // Upload file
@@ -300,12 +501,7 @@ function App() {
   };
 
   const resetAll = () => {
-    setFile(null);
-    setResults(null);
-    setTranslationResults(null);
-    setProgress([]);
-    setIsTranscribing(false);
-    setIsTranslating(false);
+    startNewSession();
   };
 
   return (
@@ -377,6 +573,173 @@ function App() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* Left Panel - File Upload & Controls */}
           <div className="lg:col-span-1 space-y-6">
+            {/* Session Management */}
+            <div className="card">
+              <div className="flex justify-between items-center mb-4">
+                <h2 className="text-lg font-semibold text-gray-900 flex items-center">
+                  <RefreshCw className="h-5 w-5 mr-2" />
+                  Session Management
+                </h2>
+                <button
+                  onClick={() => setShowSessionHistory(!showSessionHistory)}
+                  className="btn-secondary text-sm px-3 py-1"
+                >
+                  History
+                </button>
+              </div>
+              
+              {/* Session Status Indicator */}
+              <div className="mb-4 p-3 bg-gray-50 rounded-lg">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center space-x-2">
+                    <div className={`w-2 h-2 rounded-full ${
+                      currentSessionId ? 'bg-green-500' : 'bg-gray-300'
+                    }`} />
+                    <span className="text-sm text-gray-600">
+                      {currentSessionId ? 'Active Session' : 'No Active Session'}
+                    </span>
+                  </div>
+                  {currentSessionId && (
+                    <span className="text-xs text-gray-500 font-mono">
+                      {currentSessionId.slice(-8)}
+                    </span>
+                  )}
+                </div>
+                {file && (
+                  <div className="mt-2 text-xs text-gray-500">
+                    File: {file.name}
+                  </div>
+                )}
+                {results && (
+                  <div className="mt-1 text-xs text-green-600">
+                    ✓ Transcription completed
+                  </div>
+                )}
+                {translationResults && (
+                  <div className="mt-1 text-xs text-blue-600">
+                    ✓ Translation completed
+                  </div>
+                )}
+              </div>
+              
+              <div className="space-y-3">
+                <button
+                  onClick={startNewSession}
+                  disabled={isTranscribing || isTranslating}
+                  className="w-full btn-primary disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center space-x-2"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>New Transcription Session</span>
+                </button>
+              </div>
+              
+              {/* Session History Modal */}
+              {showSessionHistory && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-40">
+                  <div className="bg-white rounded-lg shadow-lg p-6 w-full max-w-4xl max-h-96 overflow-y-auto">
+                    <div className="flex justify-between items-center mb-4">
+                      <h3 className="text-lg font-semibold">Session History (Server Storage)</h3>
+                      <div className="flex items-center space-x-2">
+                        <button
+                          onClick={loadSessionsFromServer}
+                          className="btn-secondary text-xs px-2 py-1"
+                          title="Refresh from server"
+                        >
+                          <RefreshCw className="h-4 w-4" />
+                        </button>
+                        <button
+                          onClick={() => setShowSessionHistory(false)}
+                          className="text-gray-400 hover:text-gray-600"
+                        >
+                          <X className="h-5 w-5" />
+                        </button>
+                      </div>
+                    </div>
+                    
+                    {sessionHistory.length === 0 ? (
+                      <div className="text-center py-8">
+                        <p className="text-gray-500 mb-2">No sessions found on server</p>
+                        <p className="text-xs text-gray-400">Sessions will be saved automatically when you complete transcriptions</p>
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        <div className="text-xs text-gray-500 mb-2">
+                          Showing {sessionHistory.length} sessions from server storage
+                        </div>
+                        {sessionHistory.map((session, index) => (
+                          <div key={session.id} className="border rounded-lg p-4 hover:bg-gray-50">
+                            <div className="flex justify-between items-start">
+                              <div className="flex-1">
+                                <div className="flex items-center space-x-2 mb-2">
+                                  <p className="font-medium text-sm">{session.fileName}</p>
+                                  <span className="text-xs text-gray-500">
+                                    {new Date(session.timestamp).toLocaleString()}
+                                  </span>
+                                </div>
+                                
+                                <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs text-gray-600 mb-2">
+                                  <div>Size: {session.fileSize ? `${(session.fileSize / 1024 / 1024).toFixed(1)}MB` : 'Unknown'}</div>
+                                  <div>Duration: {session.duration || 'Unknown'}</div>
+                                  <div>Language: {session.language || 'Auto-detected'}</div>
+                                  <div>Saved: {session.saved_at ? new Date(session.saved_at).toLocaleString() : 'Unknown'}</div>
+                                </div>
+                                
+                                <div className="flex items-center space-x-2">
+                                  {session.hasTranscription && (
+                                    <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                      <CheckCircle className="h-3 w-3 mr-1" />
+                                      Transcription
+                                    </span>
+                                  )}
+                                  {session.hasTranslation && (
+                                    <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+                                      <Languages className="h-3 w-3 mr-1" />
+                                      Translation
+                                    </span>
+                                  )}
+                                </div>
+                                
+                                {session.transcriptionText && (
+                                  <div className="mt-2 p-2 bg-gray-50 rounded text-xs">
+                                    <p className="text-gray-600 font-medium">Preview:</p>
+                                    <p className="text-gray-700">{session.transcriptionText}</p>
+                                  </div>
+                                )}
+                              </div>
+                              
+                              <div className="flex items-center space-x-2 ml-4">
+                                <button
+                                  onClick={() => loadSession(session)}
+                                  className="btn-secondary text-xs px-2 py-1"
+                                >
+                                  Load
+                                </button>
+                                <button
+                                  onClick={async () => {
+                                    try {
+                                      await transcribeAPI.deleteSession(session.id);
+                                      await loadSessionsFromServer();
+                                      toast.success('Session deleted');
+                                    } catch (error) {
+                                      toast.error('Failed to delete session');
+                                    }
+                                  }}
+                                  className="btn-secondary text-xs px-2 py-1 text-red-600 hover:text-red-800"
+                                  title="Delete session"
+                                >
+                                  <X className="h-3 w-3" />
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
             {/* File Upload */}
             <div className="card">
               <h2 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
