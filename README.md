@@ -330,6 +330,13 @@ This software is proprietary and confidential. Unauthorized use, duplication, or
 - **Caching**: Advanced caching for improved performance
 - **CDN Integration**: Content delivery network integration
 
+## 👥 Contributors
+
+- **Karan Kumar** – AI Full Stack Web Developer
+  -- Email: karankumar.bscsf22@iba-suk.edu.pk
+- **Muhammad Awais** – AI Developer
+  -- Email: muhammadawais.bscsf22@iba-suk.edu.pk
+
 ---
 
 **© 2025 National Assembly of Pakistan. All rights reserved.**
